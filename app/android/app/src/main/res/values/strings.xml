@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen widgets (the task list title/empty text come from the app in the person's language). -->
+    <string name="widget_tasks_label">TaskMAN · کارهای امروز</string>
+    <string name="widget_tasks_description">تسک‌های امروز و عقب‌افتادهٔ شما؛ با یک لمس انجام شود</string>
+    <string name="widget_tasks_title">امروز و عقب‌افتاده</string>
+    <string name="widget_tasks_empty">کاری برای امروز نیست</string>
+    <string name="widget_tasks_more">و %1$d مورد دیگر…</string>
+    <string name="widget_done">انجام شد</string>
+    <string name="widget_add">ثبت سریع</string>
+    <string name="widget_quick_label">TaskMAN · ثبت سریع</string>
+    <string name="widget_quick_description">متن، ویس یا عکس را مستقیم در صندوق ورودی ثبت کنید</string>
+    <string name="widget_quick_text">متن</string>
+    <string name="widget_quick_voice">ویس</string>
+    <string name="widget_quick_photo">عکس</string>
+</resources>

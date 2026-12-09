@@ -1,0 +1,81 @@
+{
+  "manifest_version": "0.3",
+  "name": "taskman",
+  "display_name": "TaskMAN",
+  "version": "1.2.0",
+  "description": "Projects, cascading tasks, files and shared AI memory from your own TaskMAN server.",
+  "long_description": "Connects Claude Desktop to your own TaskMAN server. Runs on your computer, so it works even when the server is only reachable from inside Iran.",
+  "author": {
+    "name": "TaskMAN"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/index.js",
+        "${user_config.allowed_folders}"
+      ],
+      "env": {
+        "TASKMAN_URL": "${user_config.server_url}",
+        "TASKMAN_TOKEN": "${user_config.api_token}"
+      }
+    }
+  },
+  "user_config": {
+    "server_url": {
+      "type": "string",
+      "title": "آدرس سرور TaskMAN",
+      "description": "آدرس سرور TaskMAN خودتان، مثلاً https://task.example.com",
+      "required": true
+    },
+    "api_token": {
+      "type": "string",
+      "title": "کلید ایجنت",
+      "description": "در اپ TaskMAN: هوش مصنوعی ← کلید جدید",
+      "sensitive": true,
+      "required": true
+    },
+    "allowed_folders": {
+      "type": "directory",
+      "title": "پوشه‌های مجاز",
+      "description": "پوشه‌هایی که TaskMAN اجازه دارد فایل از آن‌ها بخواند یا در آن‌ها ذخیره کند",
+      "multiple": true,
+      "required": false,
+      "default": [
+        "${HOME}/Documents",
+        "${HOME}/Desktop",
+        "${HOME}/Downloads"
+      ]
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "win32",
+      "darwin",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
+  },
+  "tools": [
+    {
+      "name": "upload_local_file",
+      "description": "آپلود فایل از کامپیوتر (هر حجم، بدون base64)"
+    },
+    {
+      "name": "attach_local_file",
+      "description": "پیوست فایل از کامپیوتر به تسک"
+    },
+    {
+      "name": "save_file_to_disk",
+      "description": "دانلود فایل پروژه روی کامپیوتر"
+    },
+    {
+      "name": "list_local_folder",
+      "description": "فهرست فایل‌های یک پوشه"
+    }
+  ]
+}

@@ -1,0 +1,297 @@
+name: Build & Deploy
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: "3.47.9"
+  # Manual runs also attach their outputs to a draft GitHub Release (not public until published): this does not
+  # depend on the Actions artifact storage quota.
+  DRAFT_TAG: build-${{ github.run_number }}
+
+permissions:
+  contents: write
+
+jobs:
+  draft-release:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the draft release for this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -E '^version:' app/pubspec.yaml | sed -E 's/version: *//')
+          gh release create "$DRAFT_TAG" --draft --prerelease --target "$GITHUB_SHA" \
+            --title "TaskMAN $V (run $GITHUB_RUN_NUMBER)" \
+            --notes "Build outputs of run $GITHUB_RUN_NUMBER on $GITHUB_REF_NAME ($GITHUB_SHA). Draft: not deployed, not public."
+
+  server-test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: tm
+          MARIADB_USER: tm
+          MARIADB_PASSWORD: tmpass
+        ports: ["3306:3306"]
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring, zip, curl, ftp
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: Build storage app (for the test)
+        working-directory: integrations/storage-agent
+        run: go vet ./... && go build -o /tmp/taskman-storage .
+      - name: Lint
+        run: |
+          for f in server/src/*.php server/public/index.php; do php -l "$f"; done
+          php server/tests/scheduler_prompts_test.php
+      - name: Schema + config
+        run: |
+          mysql -h 127.0.0.1 -utm -ptmpass tm < server/sql/schema.sql
+          sed -e "s/dbname=tapik_taskman/dbname=tm/" -e "s/'tapik_taskman'/'tm'/" -e "s/'CHANGE_ME',/'tmpass',/" \
+              -e "s/localhost/127.0.0.1/" -e "s/CHANGE_ME_TO_A_LONG_RANDOM_STRING/setupkey123/" \
+              server/config.example.php > server/config.php
+      - name: Private preview and OCR dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc fonts-dejavu-core poppler-utils tesseract-ocr tesseract-ocr-eng
+      - name: Smoke test (REST + MCP + batch + context)
+        run: |
+          cd server && (PHP_CLI_SERVER_WORKERS=6 php -S 127.0.0.1:8080 -t public public/index.php &) \
+            && (PHP_CLI_SERVER_WORKERS=3 php -S 127.0.0.1:8081 -t public public/index.php > /dev/null 2>&1 &) && sleep 1
+          bash tests/smoke.sh | tee out.txt
+          ! grep -q "Traceback\|FAIL" out.txt
+          B=http://127.0.0.1:8080 python3 tests/oauth_test.py | tee oauth.txt
+          grep -q "OAUTH OK" oauth.txt
+          B=http://127.0.0.1:8080 python3 tests/upload_test.py | tee upload.txt
+          grep -q "UPLOAD OK" upload.txt
+          B=http://127.0.0.1:8080 python3 tests/features_test.py | tee features.txt
+          grep -q "FEATURES OK" features.txt
+          B=http://127.0.0.1:8080 python3 tests/registry_ai_test.py | tee registry.txt
+          grep -q "REGISTRY+AI OK" registry.txt
+          B=http://127.0.0.1:8080 python3 tests/phase5_test.py | tee phase5.txt
+          grep -q "PHASE5 OK" phase5.txt
+          B=http://127.0.0.1:8080 python3 tests/signers_test.py | tee signers.txt
+          grep -q "SIGNERS OK" signers.txt
+          B=http://127.0.0.1:8080 python3 tests/portal_test.py | tee portal.txt
+          grep -q "PORTAL OK" portal.txt
+          B=http://127.0.0.1:8080 python3 tests/clients_test.py | tee clients.txt
+          grep -q "CLIENT VERSIONS OK" clients.txt
+          AGENT_BIN=/tmp/taskman-storage AGENT_B=http://127.0.0.1:8081 B=http://127.0.0.1:8080 python3 tests/storage_test.py | tee storage.txt
+          grep -q "AGENT APP OK" storage.txt
+          grep -q "STORAGE OK" storage.txt
+          B=http://127.0.0.1:8080 python3 tests/collaboration_test.py | tee collaboration.txt
+          grep -q "COLLABORATION OK" collaboration.txt
+          B=http://127.0.0.1:8080 python3 tests/task_context_test.py | tee context.txt
+          grep -q 'TASK CONTEXT + STANDARDS OK' context.txt
+          B=http://127.0.0.1:8080 python3 tests/preview_semantic_test.py | tee preview.txt
+          grep -q "PREVIEW+SEMANTIC OK" preview.txt
+          B=http://127.0.0.1:8080 python3 tests/data_quality_test.py | tee quality.txt
+          grep -q "DATA QUALITY OK" quality.txt
+          B=http://127.0.0.1:8080 python3 tests/upgrade16_test.py | tee upgrade16.txt
+          grep -q "UPGRADE 1.6 OK" upgrade16.txt
+          B=http://127.0.0.1:8080 python3 tests/v17_core_test.py | tee v17core.txt
+          grep -q "V17 CORE OK" v17core.txt
+          B=http://127.0.0.1:8080 python3 tests/v17_schedule_test.py | tee v17schedule.txt
+          grep -q "v17 schedule: OK" v17schedule.txt
+          B=http://127.0.0.1:8080 python3 tests/v17_integration_test.py | tee v17int.txt
+          grep -q "V17 INTEGRATION OK" v17int.txt
+          B=http://127.0.0.1:8080 python3 tests/memory_graph_test.py | tee memory_graph.txt
+          grep -q "MEMORY GRAPH OK" memory_graph.txt
+          B=http://127.0.0.1:8080 python3 tests/workflow_v2_test.py | tee workflow_v2.txt
+          grep -q "WORKFLOW V2 OUTPUT BINDING OK" workflow_v2.txt
+          B=http://127.0.0.1:8080 python3 tests/documents_v2_test.py | tee documents_v2.txt
+          grep -q "DOCUMENTS V2 OK" documents_v2.txt
+          B=http://127.0.0.1:8080 python3 tests/proposal_hub_test.py | tee proposal_hub.txt
+          grep -q "PROPOSAL HUB OK" proposal_hub.txt
+          B=http://127.0.0.1:8080 python3 tests/ai_engine_v2_test.py | tee ai_engine_v2.txt
+          grep -q "AI ENGINE V2 OK" ai_engine_v2.txt
+          B=http://127.0.0.1:8080 python3 tests/ai_native_adapters_test.py | tee ai_native.txt
+          grep -q "AI NATIVE ADAPTERS OK" ai_native.txt
+          B=http://127.0.0.1:8080 python3 tests/v2_backup_test.py | tee v2_backup.txt
+          grep -q "V2 BACKUP OK" v2_backup.txt
+          B=http://127.0.0.1:8080 python3 tests/v21_identity_test.py | tee v21identity.txt
+          grep -q "V21 IDENTITY OK" v21identity.txt
+          B=http://127.0.0.1:8080 python3 tests/v21_reorg_test.py | tee v21reorg.txt
+          grep -q "V21 REORG OK" v21reorg.txt
+          B=http://127.0.0.1:8080 python3 tests/v21_agents_test.py | tee v21agents.txt
+          grep -q "V21 AGENTS OK" v21agents.txt
+          B=http://127.0.0.1:8080 python3 tests/v21_proposals_test.py | tee v21proposals.txt
+          grep -q "V21 PROPOSALS OK" v21proposals.txt
+          B=http://127.0.0.1:8080 python3 tests/v21_bot_test.py | tee v21bot.txt
+          grep -q "V21 BOT VOICE OK" v21bot.txt
+      - name: Real PowerShell runner integration (isolated model and TaskMAN fixtures)
+        run: python3 integrations/local-runner/tests/runner_test.py
+      - name: Read-only laptop file audit
+        run: python3 -m unittest discover -s integrations/file-audit/tests -v
+
+  android:
+    # Every build: the APK also goes into the server package, so the app updates itself from the server.
+    needs: [draft-release]
+    if: ${{ !cancelled() && (needs.draft-release.result == 'success' || needs.draft-release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Release keystore (optional — secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD)
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        if: env.KS != ''
+        run: |
+          echo "$KS" | base64 -d > app/android/app/release.jks
+          printf "storeFile=release.jks\nstorePassword=%s\nkeyAlias=taskman\nkeyPassword=%s\n" "$PW" "$PW" > app/android/key.properties
+      - name: Build APK
+        working-directory: app
+        run: |
+          flutter pub get
+          python3 tool/l10n_check.py
+          flutter analyze
+          flutter test
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk ../TaskMAN.apk
+      - name: Attach the APK to the draft release (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$DRAFT_TAG" TaskMAN.apk --clobber
+      - uses: actions/upload-artifact@v4
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
+        with:
+          name: TaskMAN-apk
+          path: TaskMAN.apk
+      - name: GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: TaskMAN.apk
+
+  web-and-server-package:
+    needs: [android, server-test]
+    if: ${{ !cancelled() && needs.android.result == 'success' && needs.server-test.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          name: TaskMAN-apk
+          path: apk
+      - name: APK from the draft release (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$DRAFT_TAG" --pattern TaskMAN.apk --dir apk
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: Build storage app for Windows
+        working-directory: integrations/storage-agent
+        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../../TaskMAN-Storage.exe .
+      - name: Build web app
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build web --release --base-href /app/ --no-web-resources-cdn
+      - name: Assemble server package (extract into the site folder, then open /install.php)
+        run: |
+          rm -rf dist && mkdir -p dist
+          cp -r server/. dist/
+          rm -rf dist/config.php dist/public/dev-router.php dist/public/app dist/tests dist/storage/installed.lock \
+                 dist/storage/files dist/README.md dist/composer.json dist/config.example.php dist/.gitignore
+          cp -r app/build/web dist/public/app
+          mv dist/public/app.htaccess dist/public/app/.htaccess
+          cp docs/INSTALL.md dist/INSTALL.md
+          cp docs/TEAM-MEMORY.md dist/TEAM-MEMORY.md
+          cp README.md dist/README.md
+          cp -r docs dist/docs
+          # In-app update: the app compares its build number with version.json and installs TaskMAN.apk from here.
+          mkdir -p dist/public/downloads
+          cp apk/TaskMAN.apk dist/public/downloads/TaskMAN.apk
+          cp TaskMAN-Storage.exe dist/public/downloads/TaskMAN-Storage.exe
+          # Connector / extension / skill templates: served by /api/integrations with this server's own address.
+          mkdir -p dist/integrations
+          cp -r integrations/claude-desktop-extension integrations/gemini-cli-extension integrations/gemini-gem \
+                integrations/skills integrations/local-runner integrations/file-audit integrations/relay dist/integrations/
+          V=$(grep -E '^version:' app/pubspec.yaml | sed -E 's/version: *//')
+          python3 -c "import json,hashlib,sys; v=sys.argv[1]; print(json.dumps({'version': v.split('+')[0], 'build': int(v.split('+')[1]), 'notes': sys.argv[2], 'sha256': hashlib.sha256(open('dist/public/downloads/TaskMAN.apk','rb').read()).hexdigest()}, ensure_ascii=False))" "$V" "$(git log -1 --pretty=%s)" > dist/public/downloads/version.json
+          cat dist/public/downloads/version.json
+          # Shared hosts (LiteSpeed/Apache under another user) answer 403 for files 600 / folders 700: normalise first.
+          find dist -type d -exec chmod 755 {} + && find dist -type f -exec chmod 644 {} +
+          (cd dist && zip -qr ../TaskMAN-server.zip .)
+      - name: Verify server package permissions (files -rw-r--r--, folders drwxr-xr-x)
+        run: |
+          zipinfo TaskMAN-server.zip | grep -E '^[-a-zA-Z]{10} ' > zipmodes.txt
+          test -s zipmodes.txt
+          awk '{print $1}' zipmodes.txt | sort | uniq -c
+          if grep -vE '^(-rw-r--r--|drwxr-xr-x) ' zipmodes.txt; then
+            echo "TaskMAN-server.zip has entries with other permissions (listed above)"; exit 1
+          fi
+      - name: Attach the server package to the draft release (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$DRAFT_TAG" TaskMAN-server.zip --clobber
+      - uses: actions/upload-artifact@v4
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
+        with:
+          name: TaskMAN-server
+          path: TaskMAN-server.zip
+
+  integrations:
+    needs: [draft-release]
+    if: ${{ !cancelled() && (needs.draft-release.result == 'success' || needs.draft-release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Package Claude Desktop extension, skills, Gemini extension, Gem, relay
+        run: |
+          mkdir -p out
+          node --check integrations/claude-desktop-extension/server/index.js
+          npx -y @anthropic-ai/mcpb@latest validate integrations/claude-desktop-extension/manifest.json
+          npx -y @anthropic-ai/mcpb@latest pack integrations/claude-desktop-extension out/taskman.mcpb
+          (cd integrations/skills/claude && zip -qr ../../../out/taskman-claude-skill.zip taskman)
+          (cd integrations/skills/local-model && zip -qr ../../../out/taskman-local-skill.zip taskman)
+          (cd integrations && cp -r gemini-cli-extension taskman-gemini-cli && zip -qr ../out/taskman-gemini-cli.zip taskman-gemini-cli)
+          cp integrations/gemini-gem/GEM-INSTRUCTIONS.md out/
+          cp integrations/relay/worker.js out/relay-worker.js
+          (cd integrations && zip -qr ../out/taskman-local-runner.zip local-runner)
+          (cd integrations && zip -qr ../out/taskman-file-audit.zip file-audit)
+          cp docs/AI-CONNECT.md docs/RELAY.md out/
+      - name: Attach the integrations to the draft release (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: (cd out && zip -qr ../TaskMAN-integrations.zip .) && gh release upload "$DRAFT_TAG" TaskMAN-integrations.zip --clobber
+      - uses: actions/upload-artifact@v4
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
+        with:
+          name: TaskMAN-integrations
+          path: out/

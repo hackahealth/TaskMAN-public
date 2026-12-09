@@ -1,0 +1,9 @@
+/config.php
+/storage/uploads/*
+!/storage/uploads/.gitkeep
+!/storage/uploads/.htaccess
+!/storage/uploads/index.html
+/public/app/
+/storage/installed.lock
+/storage/files/
+/public/downloads/

@@ -1,0 +1,19 @@
+{
+    "name": "tapik/taskman-server",
+    "description": "TaskMAN sync API (tapik.ir)",
+    "type": "project",
+    "require": {
+        "php": ">=8.1",
+        "ext-pdo": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "ext-curl": "*",
+        "ext-zip": "*",
+        "ext-dom": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "TaskMan\\": "src/"
+        }
+    }
+}

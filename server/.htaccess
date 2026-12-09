@@ -1,0 +1,12 @@
+# Extract TaskMAN straight into the site folder (e.g. public_html of task.example.com):
+# every request is served from public/, nothing else is reachable from the web.
+Options -Indexes
+RewriteEngine On
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteCond %{REQUEST_URI} !/public/
+RewriteRule ^(.*)$ public/$1 [L]
+
+<FilesMatch "^(config\.php|config\.example\.php|composer\.json|README\.md)$">
+    Require all denied
+</FilesMatch>

@@ -1,0 +1,10 @@
+# Installed as public/app/.htaccess: always fetch the newest app files (no stale versions after an update).
+Options -Indexes
+<IfModule mod_headers.c>
+    <FilesMatch "\.(html|js|json|mjs)$">
+        Header set Cache-Control "no-cache, must-revalidate"
+    </FilesMatch>
+</IfModule>
+<IfModule mod_expires.c>
+    ExpiresActive Off
+</IfModule>

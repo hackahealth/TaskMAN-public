@@ -1,0 +1,13 @@
+{
+  "name": "taskman",
+  "version": "1.1.0",
+  "description": "TaskMAN project hub: projects, cascading tasks, inbox, files and shared AI memory.",
+  "contextFileName": "GEMINI.md",
+  "mcpServers": {
+    "taskman": {
+      "httpUrl": "{{TASKMAN_URL}}/mcp",
+      "timeout": 120000,
+      "headers": { "X-TaskMAN-Client": "gemini-cli-extension.zip/{{TASKMAN_CLIENT_VERSION}}" }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+config.json
+config.*.json
+!config.example.json
+runner.log
+runner.log.old
+__pycache__/

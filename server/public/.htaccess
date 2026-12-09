@@ -1,0 +1,25 @@
+Options -Indexes
+RewriteEngine On
+# Pass the Authorization header through (needed on many shared hosts / PHP-FPM)
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+# Client portal host (portal.…): nothing of the app is served there, every address goes to index.php
+RewriteCond %{HTTP_HOST} ^portal\. [NC]
+RewriteRule !^index\.php$ index.php [QSA,L]
+# Only real files of the web app are served directly; everything else goes to index.php
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [QSA,L]
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "no-referrer"
+</IfModule>
+
+# Web app (Flutter) assets
+AddType application/wasm .wasm
+AddType application/javascript .mjs
+
+# Android app updates
+AddType application/vnd.android.package-archive .apk
