@@ -66,7 +66,9 @@ final class Search
             );
         }
         if (in_array('memories', $types, true)) {
-            $out['memories'] = $run('memories', ['content', 'tags'], 'id, project_id, kind, content, tags, author, updated_at');
+            // 2.2: ranked by the memory engine; the word scan stays as a fallback for partial words
+            $ranked = MemoryEngine::recall($a, $q, ['project_id' => $pid, 'limit' => $limit, 'include_global' => true, 'all_projects' => $pid === null, 'min_score' => 0.05, 'touch' => false]);
+            $out['memories'] = $ranked['memories'] ?: $run('memories', ['content', 'tags'], 'id, project_id, kind, content, tags, author, updated_at');
         }
         if (in_array('files', $types, true)) {
             $out['files'] = $run(

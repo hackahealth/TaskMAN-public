@@ -126,7 +126,7 @@ final class Mcp
                 'description' => $t['description'],
                 'inputSchema' => $t['input'],
                 'annotations' => ['readOnlyHint' => $t['read'], 'destructiveHint' => str_starts_with($name, 'delete_') || $name === 'forget'],
-            ];
+            ] + (!empty($t['meta']) ? ['_meta' => $t['meta']] : []);
         }
         return $out;
     }
@@ -144,11 +144,23 @@ final class Mcp
             if ($w !== null && !array_is_list($data)) {
                 $data['_warning'] = $w;
             }
-            $content = [['type' => 'text', 'text' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)]];
+            // 2.2: images / file pieces travel as MCP content blocks; JSON is compact (no pretty print) and large answers are
+            // not sent twice (structuredContent only for small answers) — less to transfer, less for the model to read.
+            $blocks = [];
+            if (!array_is_list($data) && isset($data['_mcp_blocks'])) {
+                $blocks = (array)$data['_mcp_blocks'];
+                unset($data['_mcp_blocks']);
+            }
+            $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            $content = [['type' => 'text', 'text' => $json], ...$blocks];
             if ($w !== null) {
                 $content[] = ['type' => 'text', 'text' => '⚠ ' . $w];
             }
-            return ['content' => $content, 'structuredContent' => (object)$data, 'isError' => false];
+            $out = ['content' => $content, 'isError' => false];
+            if (strlen((string)$json) <= 65536) {
+                $out['structuredContent'] = (object)$data;
+            }
+            return $out;
         } catch (HttpError $e) {
             // Tool-level errors go back to the model so it can correct itself.
             $w = ClientVersion::warning($a);

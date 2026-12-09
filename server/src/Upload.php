@@ -230,18 +230,27 @@ final class Upload
                 $ok = curl_exec($ch);
                 $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
                 $err = curl_error($ch);
+                $errno = curl_errno($ch);
                 curl_close($ch);
                 fclose($out);
+                if ($ok === false && filesize($tmp) <= $max && in_array($errno, [7, 28, 52, 56], true) && empty($retried)) {
+                    $retried = true; // one retry with back-off for a dropped / timed-out connection
+                    sleep(1);
+                    $hop--;
+                    continue;
+                }
                 if ($ok === false) {
-                    throw new HttpError(filesize($tmp) > $max ? 413 : 502,
-                        filesize($tmp) > $max ? 'file too large (max ' . Config::get('max_upload_mb') . ' MB)' : "download failed: $err");
+                    if (filesize($tmp) > $max) {
+                        throw new HttpError(413, 'file too large (max ' . Config::get('max_upload_mb') . ' MB)');
+                    }
+                    throw TransferError::curl($errno, $err, $host, 'server-fetch');
                 }
                 if ($code >= 300 && $code < 400 && !empty($headers['location'])) {
                     $url = self::resolveUrl($url, $headers['location']);
                     continue;
                 }
                 if ($code !== 200) {
-                    throw new HttpError(502, "download failed: HTTP $code");
+                    throw TransferError::http($code, $host, 'server-fetch');
                 }
                 break;
             }
@@ -278,7 +287,7 @@ final class Upload
             array_column(@dns_get_record($h, DNS_A) ?: [], 'ip'),
             array_column(@dns_get_record($h, DNS_AAAA) ?: [], 'ipv6'));
         if (!$ips) {
-            throw new HttpError(422, "cannot resolve $host");
+            throw TransferError::make(422, "dns", (string)$host, "server-fetch", "cannot resolve host");
         }
         foreach ($ips as $ip) {
             if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {

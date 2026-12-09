@@ -266,6 +266,7 @@ final class Documents
             ->execute([$a->userId, $f['project_id'], $f['id'], $version ?? (int)$f['version_no'], $f['revision'] ?? null, $event,
                 $from === null ? null : mb_substr($from, 0, 255), $to === null ? null : mb_substr($to, 0, 255),
                 $transmittal, $note === null ? null : mb_substr($note, 0, 1000), $a->name, Auth::now()]);
+        DocSync::onEvent($a, $f, $event, $transmittal, $version); // 2.2: MDL + MDR + status + memory in step
     }
 
     /** A document that is planned in the MDL but has no file yet (version 0). Uploading or coding a file links it. */

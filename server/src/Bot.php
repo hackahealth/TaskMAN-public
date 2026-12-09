@@ -451,6 +451,15 @@ final class Bot
                 }
             }
         }
+        // 2.2: a spoken question is answered, "یادت باشه …" is remembered; everything else becomes a task (below)
+        if (VoiceIntent::classify($tr['text']) !== 'task') {
+            try {
+                $r = VoiceIntent::handle($a, $tr['text'], $pid, $projects, 'bot');
+                return "🎙 «" . mb_substr($tr['text'], 0, 200) . "»\n\n" . $r['reply'];
+            } catch (HttpError) {
+                // fall through: keep the voice as a task
+            }
+        }
         $v = self::voiceTask($tr['text'], $projects);
         if ($pid === null && $v['project_id'] !== null) {
             $pid = $v['project_id'];

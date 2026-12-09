@@ -21,6 +21,7 @@ import 'portal_page.dart';
 import 'storage_places_page.dart';
 import 'storage_page.dart';
 import '../l10n.dart';
+import 'v22_pages.dart';
 
 bool get isAndroid =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -147,6 +148,18 @@ class _SettingsPageState extends State<SettingsPage> {
                   manual: true,
                 ),
               ),
+            ListTile(
+              leading: const Icon(Icons.business),
+              title: Text('بانک شرکت‌ها'.tr),
+              subtitle: Text('نام و لوگوی کارفرماها، مشاوران و پیمانکاران برای همهٔ پروژه‌ها'.tr),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CompaniesPage())),
+            ),
+            ListTile(
+              leading: const Icon(Icons.architecture),
+              title: Text('پارادایم طراحی'.tr),
+              subtitle: Text('مرجع مشترک طراحی و نگارش اسناد مهندسی'.tr),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DesignParadigmPage())),
+            ),
             FutureBuilder<Map<String, dynamic>>(
               future: me,
               builder: (_, snap) {

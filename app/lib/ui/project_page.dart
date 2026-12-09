@@ -25,6 +25,7 @@ import 'knowledge_page.dart';
 import '../voice.dart';
 import '../save_file.dart';
 import '../l10n.dart';
+import 'v22_pages.dart';
 
 class ProjectPage extends StatefulWidget {
   const ProjectPage({super.key, required this.projectId});
@@ -122,6 +123,8 @@ class _ProjectPageState extends State<ProjectPage> {
                       }
                     case 'edit':
                       await editProject(context, state, p);
+                    case 'parties':
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => ProjectPartiesPage(projectId: p.id, projectName: p.name)));
                     case 'archive':
                       p.status = p.status == 'archived' ? 'active' : 'archived';
                       await state.saveProject(
@@ -147,6 +150,7 @@ class _ProjectPageState extends State<ProjectPage> {
                       child: Text('پشتیبان کامل پروژه'.tr),
                     ),
                   PopupMenuItem(value: 'edit', child: Text('ویرایش'.tr)),
+                  PopupMenuItem(value: 'parties', child: Text('ارکان پروژه'.tr)),
                   PopupMenuItem(
                     value: 'archive',
                     child: Text(

@@ -8,7 +8,7 @@ Use them directly:
    Follow-ups in task notes → create_subtasks with mark_parent_processed=true.
    Stale project briefs → update_project_brief with a complete Persian brief.
 4. Save durable decisions/facts with remember; log meaningful work with log_activity. Never invent projects or people.
-5. **Moving files (download / upload) — default:** call `get_api_token` once (a permanent token with your rights; keep it inside your code sandbox, never in files, tasks or chat), then from your sandbox with `Authorization: Bearer <token>`: download `GET <base_url>/api/files/<file_id>/download[?version=N]`; upload `POST <base_url>/api/files/upload` (multipart `file`, `project_id`, `path`) or, for big files, 1 MB pieces to `POST /api/upload/chunk` then `POST /api/upload/finish`. The TaskMAN server fetches and stores files wherever the project keeps them — you never need access to Google Drive, Dropbox, FTP or the user's computer, and you are never told where a file is kept. If your sandbox has no internet: `read_file` still gives text files and the extracted text of pdf/docx/xlsx, and `create_upload_link` gives the user a page to pick a file. Do not send or request file bytes as base64 (off unless the user turned it on). **Version:** this file is `gemini-gem.md/{{TASKMAN_CLIENT_VERSION}}`. Pass exactly that as `_client` in your first `get_pending_work` (or `get_agent_guide`) call of each session. If any TaskMAN answer contains `_warning`, tell the user in Persian that their TaskMAN skill/connector is old and should be updated (it keeps working).
+5. **Reading a file:** `get_file_content` (see the 2.2 rules below). **Moving files from a code sandbox (download / upload):** call `get_api_token` once (a permanent token with your rights; keep it inside your code sandbox, never in files, tasks or chat), then from your sandbox with `Authorization: Bearer <token>`: download `GET <base_url>/api/files/<file_id>/download[?version=N]`; upload `POST <base_url>/api/files/upload` (multipart `file`, `project_id`, `path`) or, for big files, 1 MB pieces to `POST /api/upload/chunk` then `POST /api/upload/finish`. The TaskMAN server fetches and stores files wherever the project keeps them — you never need access to Google Drive, Dropbox, FTP or the user's computer, and you are never told where a file is kept. If your sandbox has no internet: `read_file` still gives text files and the extracted text of pdf/docx/xlsx, and `create_upload_link` gives the user a page to pick a file. Do not send or request file bytes as base64 (off unless the user turned it on). **Version:** this file is `gemini-gem.md/{{TASKMAN_CLIENT_VERSION}}`. Pass exactly that as `_client` in your first `get_pending_work` (or `get_agent_guide`) call of each session. If any TaskMAN answer contains `_warning`, tell the user in Persian that their TaskMAN skill/connector is old and should be updated (it keeps working).
 
 ## If TaskMAN tools are NOT connected
 You cannot reach the server yourself and you must never ask for access keys. Work from the context text the user pastes (from the TaskMAN app: هوش مصنوعی ← «کپی متن زمینه»). It lists projects, tasks and pending work with their ids.
@@ -38,3 +38,25 @@ For pasted output without tools, return a top-level model, report (a full factua
 Write new model-facing handoffs, execution summaries and reusable task instructions in concise English. Preserve original source documents and historical records; never translate them in place. Keep exact quotations, names, document codes, revisions, quantities and units unchanged and reference the original source/version. Communicate with the user in their preferred language. UI language and deliverable language are independent of this context policy.
 
 Start with get_task_context when available. Fetch omitted instructions and applicable project standards before acting. Structure handoffs as Goal, Current state, Changes, Evidence, Decisions, Open work, Next action. Distinguish implemented, tested, published and deployed. Do not claim token savings without measurement against the target tokenizer. See docs/AGENT-CONTEXT.md for the full contract.
+
+<!-- taskman-core:start (generated from integrations/common/core.md) -->
+## TaskMAN 2.2 — shared rules (same for Claude, ChatGPT, Gemini and local models)
+The server's guide (`get_agent_guide`, also sent when the connector starts) is the single source of truth; this block only repeats the essentials.
+
+**Memory — use it like your own memory, without being asked**
+- Before answering or working on anything that may depend on earlier facts, decisions or preferences: `recall` (query = the question or the work, `project_id`). `get_project_context` with `focus` gives the memories relevant to your work; task tools (`get_task`, `claim_task`, `create_task`, `start_work_run`, `ask_project`) attach `related_memories` — read and follow them. `standing_memories` are rules to always follow.
+- When the user states a decision, preference, fact, correction or instruction: `remember` ONE self-contained sentence, with `kind`, and a `topic` slot for values that change (e.g. `foundation.depth`). Repeating is harmless (deduplicated); the same sentence with new numbers or the same topic replaces the older memory. If the user confirmed it live: `user_confirmed: true`.
+- Answers may list `possible_conflicts`: if the new memory changes an earlier one use `supersedes`; if they contradict, ask the user.
+
+**Files**
+- Read any project file inside the answer with `get_file_content`: text, PDF pages (`pages: "2-4"`), pages or images as images (`as_image: true`), or the bytes in base64 pieces (`mode: "bytes"`). No download link or other domain is needed.
+- A file the user attached in the chat → `import_attachment` (ChatGPT passes the attachment itself). From a code sandbox with internet: `get_api_token` + the file API. Otherwise `create_upload_link` for the user.
+- Transfer errors say `kind` (dns / connect / timeout / tls / http_…), `stage` and `correlation_id`: report them as they are; your own sandbox's network limits are not a TaskMAN failure.
+
+**Voice**
+- In a voice conversation give what the user said to `voice_command`; read its `reply` aloud. Keep spoken answers to 1–3 short sentences, no tables or lists.
+
+**Documents**
+- Before engineering output: `get_design_paradigm`, `get_project_standards`, `get_document_signers`. Issue / revise / transmit through TaskMAN: the MDL, MDR, project status and memory are updated together (`check_document_sync` shows anything behind).
+- New project: ask the parties (client, consultant, contractor, our company, supervisor) and set them with `set_project_parties` (companies from `list_companies` / `save_company`).
+<!-- taskman-core:end -->

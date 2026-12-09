@@ -10,7 +10,7 @@ namespace TaskMan;
  */
 final class Migrate
 {
-    private const VERSION = 16;
+    private const VERSION = 17;
 
     public static function run(): void
     {
@@ -217,6 +217,9 @@ final class Migrate
             }
             if ($v < 16) {
                 Schema21::migrate(); // 2.1: document parts, implicit work runs
+            }
+            if ($v < 17) {
+                Schema22::migrate(); // 2.2: memory engine, company bank and project parties
             }
             $pdo->prepare("REPLACE INTO meta (k, v) VALUES ('schema_version', ?)")->execute([(string)self::VERSION]);
         } finally {

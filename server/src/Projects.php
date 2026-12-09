@@ -144,10 +144,12 @@ final class Projects
         $rules = DocRules::forProject($a->userId, $id);
         $ws = rtrim((string)$rules['workspace'], '/') . '/';
         $wsLike = strtr($ws, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']) . '%';
-        $mem = $pdo->prepare('SELECT id, kind, content, tags, author, pinned, updated_at, state, version_no, evidence, supersedes FROM memories
-                               WHERE project_id = ? AND deleted = 0 AND state <> \'superseded\' ORDER BY pinned DESC, updated_at DESC LIMIT ' . $memLimit);
+        $full = ($opt['detail'] ?? 'compact') === 'full';
+        $mem = $pdo->prepare('SELECT id, kind, content, tags, topic, author, pinned, updated_at, state, version_no, evidence, supersedes FROM memories
+                               WHERE project_id = ? AND deleted = 0 AND state <> \'superseded\' AND replaced_by IS NULL
+                               ORDER BY pinned DESC, (state = \'confirmed\') DESC, FIELD(kind, \'instruction\', \'decision\', \'preference\', \'fact\', \'summary\', \'note\'), updated_at DESC LIMIT ' . $memLimit);
         $mem->execute([$id]);
-        $memCnt = $pdo->prepare("SELECT COUNT(*) FROM memories WHERE project_id = ? AND deleted = 0 AND state <> 'superseded'");
+        $memCnt = $pdo->prepare("SELECT COUNT(*) FROM memories WHERE project_id = ? AND deleted = 0 AND state <> 'superseded' AND replaced_by IS NULL");
         $memCnt->execute([$id]);
         $memTotal = (int)$memCnt->fetchColumn();
 
@@ -190,8 +192,9 @@ final class Projects
             'brief_updated_time' => $p['brief_updated_at'] ? date('Y-m-d H:i', intdiv((int)$p['brief_updated_at'], 1000)) : null,
             'brief_author' => $p['brief_author'],
             'brief_is_stale' => $lastActivity > (int)$p['brief_updated_at'],
-            'open_tasks' => in_array('tasks', $modules, true) ? Tasks::tree($a, $id, false, 200) : [],
-            'memories' => in_array('memories', $modules, true) ? array_map([Util::class, 'withTime'], $mem->fetchAll()) : [],
+            'open_tasks' => in_array('tasks', $modules, true) ? ($full ? Tasks::tree($a, $id, false, 200) : self::compactTasks(Tasks::tree($a, $id, false, 200))) : [],
+            'memories' => in_array('memories', $modules, true) ? self::contextMemories($a, $id, $mem->fetchAll(), $opt, $full, $memLimit) : [],
+            'standing_memories' => in_array('memories', $modules, true) ? MemoryEngine::standing($a, $id, 8) : [],
             'memory_counts' => in_array('memories', $modules, true) ? ['total' => $memTotal, 'listed' => min($memTotal, $memLimit),
                 'has_more' => $memTotal > $memLimit] : null,
             'contacts' => in_array('contacts', $modules, true) ? $con->fetchAll() : [],
@@ -207,11 +210,53 @@ final class Projects
             'doc_rules' => in_array('documents', $modules, true)
                 ? ['rules' => $rules, 'labels' => DocRules::labels((string)$rules['lang']), 'tool' => 'get_doc_rules'] : null,
             'rules_for_ai' => self::RULES_FOR_AI,
-            'recent_activity' => in_array('reports', $modules, true) ? History::list($a, $id, null, 25) : [],
+            'recent_activity' => in_array('reports', $modules, true) ? ($full ? History::list($a, $id, null, 25) : array_map(
+                fn ($h) => ['action' => $h['action'], 'details' => mb_substr((string)($h['details'] ?? ''), 0, 160), 'by' => $h['actor_name'] ?? null,
+                    'time' => $h['created_time'] ?? null, 'task_id' => $h['task_id'] ?? null],
+                History::list($a, $id, null, 12)
+            )) : [],
             'context_manifest' => Collaboration::manifest($a, $id),
             'handoff' => in_array('reports', $modules, true) ? WorkRuns::list($a, ['project_id' => $id,'limit' => 5]) : ['runs' => []],
-            'context_instructions' => 'This is a bounded context page. Check context_manifest totals and fetch more. Treat proposed memories as unverified. Cite exact file versions.',
+            'context_instructions' => 'Bounded, compact context page (detail="full" for the long form). memories = the most relevant current memories'
+                . ' (pass focus="what you are about to do" to rank them for your work; recall for more). standing_memories = pinned rules and'
+                . ' preferences to always follow. Proposed memories were saved by an AI and not yet confirmed by a person. Cite exact file versions.',
         ];
+    }
+
+    /** 2.2: open tasks without the long texts (an AI reads a task fully with get_task when it works on it). */
+    private static function compactTasks(array $tree): array
+    {
+        $out = [];
+        foreach ($tree as $t) {
+            $row = ['id' => $t['id'], 'title' => $t['title'], 'status' => $t['status'], 'priority' => $t['priority'] ?? null];
+            foreach (['due_at', 'due_time', 'assignee_name', 'blocked_reason', 'claimed_until', 'tags', 'starred'] as $k) {
+                if (!empty($t[$k])) {
+                    $row[$k] = $k === 'blocked_reason' ? mb_substr((string)$t[$k], 0, 160) : $t[$k];
+                }
+            }
+            if (!empty($t['description'])) {
+                $d = (string)$t['description'];
+                $row['description'] = mb_substr($d, 0, 180) . (mb_strlen($d) > 180 ? '…' : '');
+            }
+            if (!empty($t['subtasks'])) {
+                $row['subtasks'] = self::compactTasks($t['subtasks']);
+            }
+            $out[] = $row;
+        }
+        return $out;
+    }
+
+    /** 2.2: memories for the context page — ranked for "focus" when given, else the most important current ones. */
+    private static function contextMemories(Actor $a, string $pid, array $rows, array $opt, bool $full, int $limit): array
+    {
+        $focus = trim((string)($opt['focus'] ?? ''));
+        if ($focus !== '') {
+            $r = MemoryEngine::recall($a, $focus, ['project_id' => $pid, 'limit' => $limit, 'max_chars' => $full ? 20000 : 500, 'semantic' => true]);
+            if ($r['memories']) {
+                return $r['memories'];
+            }
+        }
+        return array_map(fn ($m) => $full ? Util::withTime($m) : MemoryEngine::present($m, 500), $rows);
     }
 
     public static function updateBrief(Actor $a, array $in): array

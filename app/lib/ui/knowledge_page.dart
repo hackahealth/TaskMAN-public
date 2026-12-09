@@ -21,6 +21,122 @@ class KnowledgePage extends StatefulWidget {
 class _KnowledgePageState extends State<KnowledgePage> {
   Future<List<Map<String, dynamic>>>? data;
   int runOffset = 0, memoryOffset = 0;
+  // 2.2: ask the memory (ranked recall) and clean duplicates
+  final recallCtl = TextEditingController();
+  List<dynamic>? recalled;
+  bool recallHistory = false;
+
+  Future<void> _recall() async {
+    final q = recallCtl.text.trim();
+    if (q.isEmpty) return;
+    try {
+      final r = await context.read<Api>().tool('recall', {
+        'project_id': widget.projectId,
+        'query': q,
+        'limit': 12,
+        'include_history': recallHistory,
+      });
+      if (mounted) setState(() => recalled = (r['memories'] ?? []) as List);
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+  }
+
+  Future<void> _consolidate() async {
+    final api = context.read<Api>();
+    final r = await api.tool('consolidate_memories', {'project_id': widget.projectId});
+    if (!mounted) return;
+    final n = (r['duplicates'] ?? 0) as int;
+    if (n == 0) {
+      toast(context, 'حافظهٔ تکراری پیدا نشد.'.tr);
+      return;
+    }
+    final groups = (r['groups'] ?? []) as List;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('{0} حافظهٔ تکراری'.trArgs([n])),
+        content: SizedBox(
+          width: 600,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final g in groups)
+                ListTile(
+                  leading: const Icon(Icons.check_circle_outline),
+                  title: Text('${g['keep']['content']}'),
+                  subtitle: Text('حذف {0} نسخهٔ تکراری'.trArgs([(g['remove'] as List).length])),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('انصراف'.tr)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('حذف تکراری‌ها'.tr)),
+        ],
+      ),
+    );
+    if (go == true) {
+      await api.tool('consolidate_memories', {'project_id': widget.projectId, 'apply': true});
+      if (mounted) toast(context, 'تکراری‌ها حذف شدند؛ تاریخچه می‌ماند.'.tr);
+    }
+  }
+
+  Widget _recallBox() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: recallCtl,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _recall(),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.psychology_alt_outlined),
+              labelText: 'از حافظهٔ پروژه بپرس'.tr,
+              hintText: 'مثلاً: عمق فونداسیون چقدر تصویب شد؟'.tr,
+              suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _recall),
+            ),
+          ),
+          Row(
+            children: [
+              Checkbox(
+                value: recallHistory,
+                onChanged: (v) => setState(() => recallHistory = v ?? false),
+              ),
+              Expanded(child: Text('حافظه‌های جایگزین‌شده و منقضی را هم نشان بده'.tr)),
+              TextButton.icon(
+                icon: const Icon(Icons.cleaning_services_outlined),
+                label: Text('یافتن تکراری‌ها'.tr),
+                onPressed: () => _action(_consolidate),
+              ),
+            ],
+          ),
+          if (recalled != null && recalled!.isEmpty)
+            ListTile(title: Text('چیزی در حافظه پیدا نشد.'.tr)),
+          for (final m in recalled ?? const [])
+            ListTile(
+              dense: true,
+              leading: Icon(
+                m['replaced_by'] != null
+                    ? Icons.history
+                    : (m['state'] == 'confirmed' ? Icons.verified_outlined : Icons.help_outline),
+              ),
+              title: Text('${m['content']}'),
+              subtitle: Text([
+                memoryKinds[m['kind']] ?? m['kind'],
+                m['state'] == 'confirmed' ? 'تأییدشده'.tr : (m['state'] == 'proposed' ? 'پیشنهاد AI'.tr : '${m['state']}'),
+                if (m['replaced_by'] != null) 'جایگزین شده'.tr,
+                if (m['scope'] == 'global') 'سراسری'.tr,
+                if (m['topic'] != null) '#${m['topic']}',
+                '${m['updated'] ?? ''}',
+              ].join(' · ')),
+            ),
+        ],
+      ),
+    ),
+  );
   @override
   void initState() {
     super.initState();
@@ -222,6 +338,7 @@ class _KnowledgePageState extends State<KnowledgePage> {
               label: Text('ثبت دانسته یا تصمیم'.tr),
               onPressed: () => _action(_newMemory),
             ),
+          if (context.read<AppState>().moduleAllowed('memories')) _recallBox(),
           TextButton.icon(
             icon: const Icon(Icons.manage_search),
             label: Text('به‌روزرسانی نمایه معنایی اسناد'.tr),
@@ -379,7 +496,9 @@ class _KnowledgePageState extends State<KnowledgePage> {
                     m['state'] ?? 'confirmed',
                     m['author'],
                     m['version_no'] ?? 1,
-                  ]),
+                  ]) +
+                      (m['replaced_by'] != null ? ' · ${'جایگزین شده'.tr}' : '') +
+                      (m['topic'] != null ? ' · #${m['topic']}' : ''),
                 ),
                 children: [
                   if (m['evidence'] != null)

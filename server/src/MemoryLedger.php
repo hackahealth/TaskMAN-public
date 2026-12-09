@@ -10,13 +10,13 @@ final class MemoryLedger
     {
         Db::pdo()->prepare('INSERT IGNORE INTO memory_versions (memory_id,version_no,snapshot,author,created_at) VALUES (?,?,?,?,?)')->execute([$m['id'],$m['version_no'] ?? 1,json_encode($m, JSON_UNESCAPED_UNICODE),$m['author'] ?? 'unknown',Auth::now()]);
     }
-    public static function fields(Actor $a, array $in, ?array $m = null): array
+    public static function fields(Actor $a, array $in, ?array $m = null, bool $liveConfirmed = false): array
     {
         $state = $in['state'] ?? ($a->isAgent() ? 'proposed' : ($m['state'] ?? 'confirmed'));
         if (!in_array($state, ['proposed','confirmed','superseded','disputed'], true)) {
             throw new HttpError(400, 'invalid memory state');
         }
-        if ($a->isAgent() && $state === 'confirmed') {
+        if ($a->isAgent() && $state === 'confirmed' && !$liveConfirmed) {
             throw new HttpError(403, 'a person must confirm durable knowledge');
         }
         $out = ['state' => $state,'version_no' => $m ? (int)$m['version_no'] + 1 : 1];

@@ -240,6 +240,16 @@ try {
         case $method === 'GET' && preg_match("#^/api/files/$uuid/download$#", $path, $m) === 1:
             FileStore::download(Auth::actor(), strtolower($m[1]), isset($_GET['version']) ? (int)$_GET['version'] : null);
 
+            // no break
+        case $method === 'GET' && preg_match("#^/api/companies/$uuid/logo$#", $path, $m) === 1:
+            \TaskMan\Companies::logo(Auth::actor(), strtolower($m[1]));
+            exit;
+        case $method === 'GET' && $path === '/api/guide.md':
+            // 2.2: the one agent guide every integration (Gem, skill, connector) points to
+            header('Content-Type: text/markdown; charset=utf-8');
+            echo \TaskMan\Guide::text();
+            exit;
+
             // ---- tools (same operations as MCP) ----
             // no break
         case $path === '/api/tools' && $method === 'GET':

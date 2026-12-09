@@ -13,6 +13,7 @@ import 'insights.dart';
 import 'project_page.dart';
 import 'portal_page.dart';
 import 'signers_page.dart';
+import 'v22_pages.dart';
 import '../sync.dart';
 import '../l10n.dart';
 
@@ -562,6 +563,12 @@ Future<void> editProject(
       await sync.pushNow();
     } catch (_) {
       return; // offline: the project page asks later
+    }
+    if (!context.mounted) return;
+    // 2.2: parties first (client, consultant, contractor, own company, supervisor) from the company bank
+    if (await confirm(context, 'ارکان پروژهٔ «{0}» (کارفرما، مشاور، پیمانکار، شرکت خودمان، ناظر) را الان از بانک شرکت‌ها تعیین می‌کنید؟'.trArgs([np.name])) &&
+        context.mounted) {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => ProjectPartiesPage(projectId: np.id, projectName: np.name)));
     }
     if (!context.mounted) return;
     final go = await confirm(

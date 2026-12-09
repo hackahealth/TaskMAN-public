@@ -286,9 +286,11 @@ final class WorkRuns
         $id = null;
         if (!empty($in['work_run_id'])) {
             $run = self::own($a, Util::id($in, 'work_run_id'));
-            if ($run['project_id'] !== $pid) {
+            // 2.2: tools without a project of their own (upload_chunk, …) join the run's project instead of failing
+            if ($pid !== null && $run['project_id'] !== $pid) {
                 throw new HttpError(403, 'run belongs to another project');
-            }$id = $run['id'];
+            }
+            $id = $run['id'];
         }
         if (!$id) {
             $sql = "SELECT id FROM agent_runs WHERE user_id=? AND agent_id=? AND member_id <=> ? AND project_id <=> ? AND status='running' AND lease_until>?";

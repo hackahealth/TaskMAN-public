@@ -67,10 +67,13 @@ final class Tools
             ],
             'get_project_context' => [
                 'description' => 'Everything about one project in a single call: brief (living summary), whether the brief is '
-                    . 'stale, open task tree, memories, contacts, files, recent activity. Call before working on a project.',
+                    . 'stale, open task tree, the relevant memories (pass focus), standing rules, contacts, files, recent activity. '
+                    . 'Call before working on a project.',
                 'input' => self::obj(['project_id' => $pid,
                     'files_limit' => self::s('integer', 'Most recent official files to list (default 50, max 300; AI workspace excluded).'),
-                    'memories_limit' => self::s('integer', 'Memories to list (default 30, max 100).')], ['project_id']), 'read' => true,
+                    'memories_limit' => self::s('integer', 'Memories to list (default 30, max 100).'),
+                    'focus' => self::s('string', 'What you are about to do / the question: memories are ranked for it (recommended).'),
+                    'detail' => self::s('string', 'compact (default: short task texts, ranked memories) or full.', ['enum' => ['compact', 'full']])], ['project_id']), 'read' => true,
                 'run' => fn (Actor $a, array $i) => Projects::context($a, Util::id($i, 'project_id'), $i),
             ],
             'search' => [
@@ -271,15 +274,67 @@ final class Tools
             // ---------- memory ----------
             'remember' => [
                 'description' => 'Save something to shared memory so every AI and the user can use it later: a fact, a '
-                    . 'decision, a preference, an instruction. Omit project_id for global memory.',
+                    . 'decision, a preference, an instruction. Omit project_id for global memory. Save on your own, like a '
+                    . 'memory: when the user states a decision, preference, fact or correction, remember it (one self-contained '
+                    . 'sentence each). The server dedupes: the same thing again returns the existing memory; the same sentence '
+                    . 'with new numbers, or the same topic, replaces the older memory (history kept). The answer lists similar '
+                    . 'memories and possible_conflicts with earlier decisions.',
                 'input' => self::obj([
                     'content' => self::s('string', 'What to remember (self-contained sentence).'),
                     'project_id' => $uuid('Project (optional).'),
                     'kind' => self::s('string', 'Kind.', ['enum' => Memories::KINDS]),
                     'tags' => self::s('array', 'Tags.', ['items' => ['type' => 'string']]),
                     'pinned' => self::s('boolean', 'Always show first.'),
+                    'topic' => self::s('string', 'Optional slot key, e.g. "foundation.depth" or "client.contact": a newer memory with the same topic replaces the older one.'),
+                    'expires_at' => self::s('string', 'Optional date/time after which the memory is no longer current (temporary facts).'),
+                    'on_duplicate' => self::s('string', 'auto (default: dedupe/replace) or keep_both.', ['enum' => ['auto', 'keep_both']]),
+                    'user_confirmed' => self::s('boolean', 'The user confirmed this in the live conversation: it is saved as confirmed knowledge (recorded as a live confirmation).'),
                 ], ['content']), 'read' => false,
                 'run' => fn (Actor $a, array $i) => Memories::remember($a, $i),
+            ],
+            'recall' => [
+                'description' => 'Recall what TaskMAN remembers about a question or a piece of work — ranked by relevance, '
+                    . 'trust (confirmed > proposed), freshness and importance; only CURRENT memories (replaced, expired ones '
+                    . 'need include_history). Global memories (preferences, instructions) are included. Call it before '
+                    . 'answering or working on anything that may depend on earlier facts or decisions. Fast (one index lookup).',
+                'input' => self::obj([
+                    'query' => self::s('string', 'The question, task or topic in natural words (Persian or English).'),
+                    'project_id' => $uuid('Project (optional; omit for global memory only).'),
+                    'task_id' => $uuid('Or: recall for this task (its title and description are the query).'),
+                    'limit' => self::s('integer', 'Max memories (default 8, max 50).'),
+                    'kinds' => self::s('array', 'Only these kinds.', ['items' => ['type' => 'string', 'enum' => Memories::KINDS]]),
+                    'include_history' => self::s('boolean', 'Also replaced / expired memories (marked).'),
+                    'include_global' => self::s('boolean', 'Include global memories (default true).'),
+                ]), 'read' => true,
+                'run' => function (Actor $a, array $i) {
+                    Policy::module($a, 'memories');
+                    $pid = Util::id($i, 'project_id', false);
+                    $q = (string)($i['query'] ?? '');
+                    if (!empty($i['task_id'])) {
+                        $t = Tasks::get($a, Util::id($i, 'task_id'));
+                        $pid ??= $t['project_id'];
+                        $q = trim($q . ' ' . $t['title'] . ' ' . mb_substr((string)($t['description'] ?? ''), 0, 1500));
+                    }
+                    if (trim($q) === '') {
+                        throw new HttpError(400, 'pass query or task_id');
+                    }
+                    $a->requireProject($pid);
+                    $r = MemoryEngine::recall($a, $q, ['project_id' => $pid, 'limit' => $i['limit'] ?? 8, 'kinds' => $i['kinds'] ?? null,
+                        'include_history' => !empty($i['include_history']), 'include_global' => $i['include_global'] ?? true, 'semantic' => true]);
+                    return $r + ['standing' => MemoryEngine::standing($a, $pid, 6)];
+                },
+            ],
+            'consolidate_memories' => [
+                'description' => 'Find duplicate memories of a project (or global memory) and show which copy is kept. apply=true '
+                    . '(people only) removes the extra copies; history is kept.',
+                'input' => self::obj(['project_id' => $uuid('Project (optional; omit for global memory).'),
+                    'apply' => self::s('boolean', 'Remove the duplicates (people only; default preview).')]), 'read' => true,
+                'run' => fn (Actor $a, array $i) => MemoryEngine::consolidate($a, $i),
+            ],
+            'reindex_memories' => [
+                'description' => 'Build the memory index for memories saved before 2.2 or by the app (normally automatic).',
+                'input' => self::obj(['all' => self::s('boolean', 'Rebuild everything (admin).')]), 'read' => false,
+                'run' => fn (Actor $a, array $i) => MemoryEngine::reindex($a, $i),
             ],
             'list_memories' => [
                 'description' => 'List memories of a project, or global memories when project_id is omitted.',
@@ -290,9 +345,10 @@ final class Tools
                 'run' => fn (Actor $a, array $i) => Memories::page($a, $i),
             ],
             'update_memory' => [
-                'description' => 'Correct or pin/unpin a memory.',
+                'description' => 'Correct or pin/unpin a memory (needs base_version from list_memories/recall/memory_history).',
                 'input' => self::obj([
                     'memory_id' => $uuid('Memory id.'), 'content' => self::s('string', 'New content.'),
+                    'topic' => self::s('string', 'Slot key (see remember).'), 'expires_at' => self::s('string', 'No longer current after this date.'),
                     'kind' => self::s('string', 'Kind.', ['enum' => Memories::KINDS]), 'pinned' => self::s('boolean', 'Pinned.'),
                 ], ['memory_id']), 'read' => false,
                 'run' => fn (Actor $a, array $i) => Memories::update($a, $i),
@@ -1153,7 +1209,7 @@ final class Tools
         $defs['list_memories']['input']['properties'] = (object)$mp;
         $defs += Collaboration::tools();
         // 1.7: task-manager tools (server core) and scheduling tools (reminders, recurrence, templates, calendar)
-        foreach (['TaskMan\\TaskTools', 'TaskMan\\ScheduleTools', 'TaskMan\\ProposalHub', 'TaskMan\\MemoryGraphTools', 'TaskMan\\AiEngine', 'TaskMan\\WorkflowV2', 'TaskMan\\DocumentV2Tools', 'TaskMan\\DocRules', 'TaskMan\\ProjectReorganize', 'TaskMan\\DocIdentity'] as $extra) {
+        foreach (['TaskMan\\TaskTools', 'TaskMan\\ScheduleTools', 'TaskMan\\ProposalHub', 'TaskMan\\MemoryGraphTools', 'TaskMan\\AiEngine', 'TaskMan\\WorkflowV2', 'TaskMan\\DocumentV2Tools', 'TaskMan\\DocRules', 'TaskMan\\ProjectReorganize', 'TaskMan\\DocIdentity', 'TaskMan\\Companies', 'TaskMan\\V22Tools', 'TaskMan\\DesignParadigm', 'TaskMan\\VoiceIntent'] as $extra) {
             if (class_exists($extra)) {
                 $defs += $extra::tools();
             }
@@ -1257,10 +1313,49 @@ final class Tools
         };
         $atomicTools = ['create_project','update_project','update_project_brief','add_contact','create_task','create_subtasks','update_task','delete_task','assign_project','mark_processed','claim_task','complete_task','review_task','remember','update_memory','forget','log_activity','write_file','set_file_info','lock_file','unlock_file','delete_file','restore_file','save_agent_job','delete_agent_job','run_agent_job_now','finish_agent_job','start_work_run','checkpoint_work_run','finish_work_run','set_file_view','set_ai_permission','set_ai_suggestion','add_document_comment','set_document_comment_status'];
         $out = in_array($name, $atomicTools, true) ? Atomic::run($a->userId, $execute) : $execute();
+        if ($a->isAgent() && isset(self::AUTO_RECALL[$name]) && is_array($out) && !array_is_list($out)) {
+            $out = self::withMemory($a, $name, $args, $out);
+        }
         if (!$def['read'] && $name !== 'report_usage' && (isset($args['input_tokens']) || isset($args['output_tokens']))) {
             Usage::fromTool($a, $name, $args, $out);
         } else {
             Usage::estimate($a, $name, $args, $out);
+        }
+        return $out;
+    }
+
+    /** 2.2: tools whose answer carries the memories relevant to the work (AIs use TaskMAN memory without asking). */
+    private const AUTO_RECALL = ['get_task' => 1, 'claim_task' => 1, 'get_task_context' => 1, 'create_task' => 1, 'start_work_run' => 1,
+        'ask_project' => 1, 'generate_document' => 1, 'plan_document' => 1, 'save_reply_draft' => 1];
+
+    private static function withMemory(Actor $a, string $name, array $args, array $out): array
+    {
+        $pid = null;
+        $text = '';
+        $taskId = $args['task_id'] ?? ($out['task_id'] ?? null);
+        if (is_string($taskId) && Sync::validId($taskId)) {
+            try {
+                $t = Tasks::get($a, strtolower($taskId));
+                $pid = $t['project_id'];
+                $text = $t['title'] . ' ' . mb_substr((string)($t['description'] ?? ''), 0, 1200);
+            } catch (\Throwable) {
+            }
+        }
+        if ($text === '') {
+            foreach (['title', 'description', 'goal', 'question', 'query', 'subject', 'instructions'] as $k) {
+                if (!empty($args[$k]) && is_string($args[$k])) {
+                    $text .= ' ' . mb_substr($args[$k], 0, 1200);
+                }
+            }
+            $pid = isset($args['project_id']) && Sync::validId((string)$args['project_id']) ? strtolower((string)$args['project_id']) : null;
+        }
+        if ($pid !== null && !$a->canProject($pid)) {
+            return $out;
+        }
+        $hints = MemoryEngine::hints($a, $pid, $text);
+        if ($hints) {
+            $out['related_memories'] = $hints;
+            $out['related_memories_note'] = 'TaskMAN memory relevant to this work (ranked; proposed = saved by an AI, not yet confirmed). Use it; recall for more.';
         }
         return $out;
     }

@@ -13,6 +13,15 @@ final class Semantic
         $q->execute(['semantic_'.$uid]);
         return json_decode((string)$q->fetchColumn(), true) ?: [];
     }
+    /** 2.2: shared with the memory engine. */
+    public static function config(int $uid): array
+    {
+        return self::settings($uid);
+    }
+    public static function embedTexts(array $cfg, array $texts): array
+    {
+        return self::embed($cfg, $texts);
+    }
     public static function configure(Actor $a, array $in): array
     {
         $a->requireAdmin();

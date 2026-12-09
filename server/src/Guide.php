@@ -7,6 +7,9 @@ namespace TaskMan;
 /** Agent guide + ready-made workflows (MCP prompts). Shared by MCP, REST and the plain-text export. */
 final class Guide
 {
+    /** 2.2: version of this server package (the APK version comes from public/downloads/version.json). */
+    public const SERVER_VERSION = '2.2.0+16';
+
     /** 2.1: what is running — so an AI can tell an old server (or a half-done upgrade) from the one the guide describes. */
     public static function server(): array
     {
@@ -26,7 +29,7 @@ final class Guide
             $installed = $v === false ? null : (int)$v;
         } catch (\Throwable) {
         }
-        return ['app_version' => $app, 'schema' => Health::expectedSchema(), 'schema_installed' => $installed, 'php' => PHP_VERSION];
+        return ['server_version' => self::SERVER_VERSION, 'app_version' => $app, 'schema' => Health::expectedSchema(), 'schema_installed' => $installed, 'php' => PHP_VERSION];
     }
 
     public static function text(): string
@@ -42,7 +45,7 @@ V2: Choose one bounded mission, not "all overdue work". MCP prompts named schedu
 scheduler_commitments, scheduler_briefs, scheduler_memory_audit, scheduler_review, scheduler_overdue and
 scheduler_execute use the same versioned instruction files as the local runner. Read get_mission_context for the
 specific task; facts, hypotheses, stale evidence and omitted context are separate. Fetch exact sources before acting.
-For engineering output, read get_project_standards and get_document_signers first; use the specified fonts, language,
+For engineering output, read get_design_paradigm, get_project_standards and get_document_signers first; use the specified fonts, language,
 template and reference editions. Inspect generation_manifest and submit six evidence-backed record_document_qa checks.
 A human certifies visual QA with a separate render; upload is not issue approval. Changed bytes/standards need new QA.
 API jobs share claim_ai_job leases with external workers; results start in review. Never invent a human confirmation,
@@ -58,10 +61,17 @@ provider capability, unread source or measured cost. Recheck access and current 
    create_subtasks reports such items in skipped_duplicates.
 1. Start of a session: call get_pending_work (permitted_tasks = tasks the user allowed you to do on your own;
    do those, and never claim a task reserved for another AI). If something is pending, tell the user briefly and offer to do it.
-2. Before working on a project: get_project_context (brief, open tasks, memories, files, recent activity).
+2. Before working on a project: get_project_context with focus = what you are about to do (brief, open tasks, the
+   memories relevant to your work, standing rules, files, recent activity).
+M. MEMORY (2.2), use it like your own: recall (query, project_id) before answering anything that may depend on earlier
+   facts/decisions; task tools attach related_memories and standing_memories are rules: follow them. When the user states
+   a decision, preference, fact or correction, remember ONE self-contained sentence (kind; topic slot for changing values).
+   Repeats are deduplicated; same topic or new numbers replace the old memory. Live confirmation: user_confirmed=true.
+   possible_conflicts: supersedes or ask the user.
 3. Files several agents may edit: lock_file -> write_file (with a message) -> unlock_file.
    write_file is for TEXT only; never put a binary file (xlsx, docx, pdf, dxf, dwg, images, zip) into a tool call.
-   Moving files — DEFAULT for AIs connected with OAuth / a web connector / the relay: call get_api_token once (a permanent
+   Read files with get_file_content (text, PDF pages, images, base64 pieces): no link needed.
+   Moving files from a code sandbox — for AIs connected with OAuth / a web connector / the relay: call get_api_token once (a permanent
    token with your rights; keep it in your code sandbox, never in files, tasks or chat), then from the sandbox with
    "Authorization: Bearer <token>": download GET /api/files/{file_id}/download[?version=N]; upload POST /api/files/upload
    (multipart file, project_id, path) or 1 MB pieces to POST /api/upload/chunk then /api/upload/finish (target "attachment"
@@ -73,7 +83,7 @@ provider capability, unread source or measured cost. Recheck access and current 
 4. To take ownership of a task: claim_task with model (your exact model/version) and doing (what you are running or
    testing) — the user watches this live on the project page; get_ai_suggestion tells which model/effort fits. When finished: complete_task with result + changes / remaining /
    blockers (a task cannot be closed by an AI without a result).
-5. Save durable knowledge with remember (decisions, facts, preferences); not chit-chat.
+5. Save durable knowledge with remember (see M above); not chit-chat.
 6. After meaningful work: log_activity with one line saying what you did.
 7. Files: give every file a category with set_file_info (document, drawing, letter, minutes, report, calculation,
    datasheet, contract, invoice, photo). Letters: direction, party, doc_date and letter_state (open until answered).
@@ -109,8 +119,6 @@ provider capability, unread source or measured cost. Recheck access and current 
 15. Where files are kept: a project may keep its files on another server, a cloud drive or the user's own computer
    (get_project_storage). Reading a file then fetches it; an error saying the computer is off means the user must start
    the storage app on it, so tell the user instead of retrying. Only the user adds places or moves projects.
-16. Tokens: give input_tokens / output_tokens (and model) on the call that finishes a piece of work, or report_usage;
-   otherwise TaskMAN only estimates from what you sent and read.
 
 Smart workflows (the user may ask for any of these in plain words)
 - Triage inbox: for each inbox item, decide the project from its content (names, places, topics), compare with

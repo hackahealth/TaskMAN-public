@@ -383,6 +383,13 @@ final class DocumentGenerator
         foreach (['client', 'consultant', 'contractor'] as $party) {
             $fid = $s['logos'][$party] ?? null;
             if (!is_string($fid) || !Sync::validId($fid)) {
+                // 2.2: the logo of the party's company in the company bank
+                $bank = Companies::partyLogo($a->userId, $pid, $party);
+                $info = $bank ? @getimagesizefromstring($bank[0]) : false;
+                if ($bank && $info && in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)) {
+                    $bytes = $bank[0];
+                    goto place;
+                }
                 continue;
             }
             try {
@@ -399,6 +406,7 @@ final class DocumentGenerator
             if (!$info || !in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)) {
                 continue;
             }
+            place:
             $n++;
             $rid = 'rIdLogo' . $n;
             $ext = $info[2] === IMAGETYPE_PNG ? 'png' : 'jpeg';

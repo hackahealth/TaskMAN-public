@@ -89,7 +89,14 @@ final class Insights
                     + (($r['kind'] ?? '') === 'decision' ? 1 : 0), 'source' => Util::withTime($src), 'passage' => mb_substr($text, 0, 700)];
             }
         };
-        $like('memories', ['content', 'tags'], "id, project_id, kind, author, updated_at, content AS text", 2.2);
+        // 2.2: memories come from the memory engine (ranked, current only; proposed ones are marked by state)
+        if (in_array('memories', Policy::permissions($a)['modules'], true)) {
+            foreach (MemoryEngine::recall($a, $q, ['project_id' => $pid, 'limit' => 10, 'max_chars' => 700, 'include_global' => true, 'all_projects' => $pid === null])['memories'] as $m) {
+                $hits[] = ['type' => 'memory', 'score' => $m['score'] * max(2, count($terms)) * 2.4 + ($m['kind'] === 'decision' ? 1 : 0),
+                    'source' => ['id' => $m['id'], 'project_id' => $m['project_id'] ?? $pid, 'kind' => $m['kind'], 'state' => $m['state'],
+                        'author' => $m['author'], 'updated' => $m['updated']], 'passage' => $m['content']];
+            }
+        }
         $like(
             'tasks',
             ['title', 'description', 'result'],
