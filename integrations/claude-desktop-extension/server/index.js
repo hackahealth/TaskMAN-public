@@ -9,6 +9,9 @@ const fsp = require('fs/promises');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
+const vm = require('vm');
+
+const VERSION = '{{TASKMAN_CLIENT_VERSION}}';
 
 const base = (process.env.TASKMAN_URL || '').trim().replace(/\/+$/, '');
 if (!/^https?:\/\//i.test(base)) {
@@ -238,6 +241,7 @@ async function forward(msg) {
     log('network error:', e && e.message);
     return errorFor(msg, 'اتصال به سرور TaskMAN ممکن نشد (' + base + '): ' + (e && e.message));
   }
+  if (res.ok) works();
   if (res.status === 202 || res.status === 204) return;
   const text = await res.text();
   if (res.status === 401) return errorFor(msg, 'کلید TaskMAN نامعتبر یا باطل شده است.');
@@ -260,19 +264,99 @@ async function forward(msg) {
   }
 }
 
-let buf = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => {
-  buf += chunk;
-  let i;
-  while ((i = buf.indexOf('\n')) >= 0) {
-    const line = buf.slice(0, i).trim();
-    buf = buf.slice(i + 1);
-    if (!line) continue;
-    let msg;
-    try { msg = JSON.parse(line); } catch (_) { log('bad json from client'); continue; }
-    forward(msg).catch((e) => errorFor(msg, String(e && e.message)));
+// ---------------------------------------------------------------- self-update
+// The TaskMAN server carries the newest code of this extension. A newer one is stored in ~/.taskman/extension and used
+// from the next start of Claude Desktop. Only from the configured server and only over https; off with the
+// extension's «به‌روزرسانی خودکار» switch. Installing another .mcpb always wins over the stored copy.
+const loaded = global.__taskmanUpdated || null; // set when this file is itself a stored copy
+const bundled = loaded ? loaded.bundled : VERSION;
+const updateDir = path.join(os.homedir(), '.taskman', 'extension', crypto.createHash('sha256').update(base).digest('hex').slice(0, 12));
+const stateFile = path.join(updateDir, 'current.json');
+const autoUpdate = process.env.TASKMAN_AUTO_UPDATE !== 'false' && /^[0-9a-f]{10}$/.test(VERSION)
+  && (/^https:/i.test(base) || /^http:\/\/(127\.0\.0\.1|localhost)(:|$)/i.test(base));
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (_) { return null; } };
+const saveState = (s) => {
+  fs.writeFileSync(stateFile + '.tmp', JSON.stringify(s), { mode: 0o600 });
+  fs.renameSync(stateFile + '.tmp', stateFile);
+};
+
+/** Runs the stored newer copy instead of this file. False: there is none, or it does not work. */
+function startStored() {
+  if (loaded || !autoUpdate) return false;
+  const s = readState();
+  if (!s || s.bundled !== VERSION || s.version === VERSION || (s.starts || 0) >= 3) return false;
+  const file = path.join(updateDir, 'bridge-' + s.version + '.js');
+  try {
+    if (sha256(fs.readFileSync(file)) !== s.sha256) return false;
+    saveState({ ...s, starts: (s.starts || 0) + 1 }); // back to 0 with the first answer from the server
+    global.__taskmanUpdated = { bundled: VERSION };
+    require(file);
+    return true;
+  } catch (e) {
+    log('stored update does not start, using the installed version:', e && e.message);
+    global.__taskmanUpdated = undefined;
+    return false;
   }
-});
-process.stdin.on('end', () => setTimeout(() => process.exit(0), 500));
-log('bridge ready →', endpoint, '| local folders:', allowed.join(', '));
+}
+
+let confirmed = false;
+function works() {
+  if (confirmed || !loaded) return;
+  confirmed = true;
+  const s = readState();
+  if (s && s.starts) { try { saveState({ ...s, starts: 0 }); } catch (_) { /* ignore */ } }
+}
+
+async function selfUpdate() {
+  if (!autoUpdate) return;
+  try {
+    const get = async (p) => {
+      const r = await fetch(base + p, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(60000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r;
+    };
+    const list = await (await get('/api/integrations?format=json')).json();
+    const latest = ((list.files || []).find((f) => f.name === 'claude-desktop.mcpb') || {}).version;
+    if (!/^[0-9a-f]{10}$/.test(latest || '') || latest === VERSION) return;
+    const s = readState();
+    if (s && s.bundled === bundled && s.version === latest) return; // stored already (or it failed to start)
+    const code = await (await get('/api/integrations/claude-desktop.js')).text();
+    if (!code.includes("const VERSION = '" + latest + "';")) throw new Error('unexpected file');
+    new vm.Script(code.replace(/^#!.*/, '')); // complete and parses
+    fs.mkdirSync(updateDir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(updateDir, 'bridge-' + latest + '.js'), code, { mode: 0o600 });
+    saveState({ bundled, version: latest, sha256: sha256(code), starts: 0 });
+    for (const f of fs.readdirSync(updateDir)) {
+      if (/^bridge-[0-9a-f]{10}\.js$/.test(f) && f !== 'bridge-' + latest + '.js' && f !== 'bridge-' + VERSION + '.js') {
+        fs.unlinkSync(path.join(updateDir, f));
+      }
+    }
+    log('update ' + latest + ' stored; used from the next start');
+  } catch (e) {
+    log('update check failed:', e && e.message);
+  }
+}
+
+function main() {
+  let buf = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => {
+    buf += chunk;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      let msg;
+      try { msg = JSON.parse(line); } catch (_) { log('bad json from client'); continue; }
+      forward(msg).catch((e) => errorFor(msg, String(e && e.message)));
+    }
+  });
+  process.stdin.on('end', () => setTimeout(() => process.exit(0), 500));
+  log('bridge ' + VERSION + ' ready →', endpoint, '| local folders:', allowed.join(', '));
+  setTimeout(selfUpdate, 3000).unref();
+  setInterval(selfUpdate, 12 * 3600000).unref();
+}
+
+if (!startStored()) main();

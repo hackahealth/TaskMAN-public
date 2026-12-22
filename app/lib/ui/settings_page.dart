@@ -22,6 +22,7 @@ import 'storage_places_page.dart';
 import 'storage_page.dart';
 import '../l10n.dart';
 import 'v22_pages.dart';
+import 'server_update_page.dart';
 
 bool get isAndroid =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -140,7 +141,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 leading: const Icon(Icons.system_update),
                 title: Text('بررسی نسخهٔ جدید برنامه'.tr),
                 subtitle: Text(
-                  'با به‌روزرسانی سرور، نسخهٔ جدید اپ هم از همان سرور نصب می‌شود'.tr,
+                  'با به‌روزرسانی سرور، نسخهٔ متناظر اپ از همان سرور یا از گیت‌هاب نصب می‌شود'.tr,
                 ),
                 onTap: () => AppUpdater.offer(
                   context,
@@ -168,6 +169,15 @@ class _SettingsPageState extends State<SettingsPage> {
                 }
                 return Column(
                   children: [
+                    ListTile(
+                      leading: const Icon(Icons.system_update_alt),
+                      title: Text('به‌روزرسانی سرور'.tr),
+                      subtitle: Text('نسخهٔ جدید از گیت‌هاب، فهرست تغییرات و نصب با تأیید شما'.tr),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ServerUpdatePage()),
+                      ),
+                    ),
                     ListTile(
                       leading: const Icon(Icons.monitor_heart_outlined),
                       title: Text('سلامت سیستم'.tr),

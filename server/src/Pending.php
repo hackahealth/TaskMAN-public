@@ -87,6 +87,8 @@ final class Pending
             $out['portal_comment_sheets'] = [];
             $out['projects_without_portal_setup'] = [];
         }
+        // 2.3: write-backs that never came and AI writes refused for damaging the text (the user decides)
+        [$out['missed_writebacks'], $out['quarantined_writes']] = WriteBack::pending($a, $cap);
         $out['counts'] = array_map('count', $out);
         $out['has_more'] = [];
         foreach ($out['counts'] as $key => $n) {

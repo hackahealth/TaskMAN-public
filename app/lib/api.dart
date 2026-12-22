@@ -71,13 +71,8 @@ class Api {
     await _get(_u(path, q), _headers).timeout(const Duration(seconds: 60)),
   );
 
-  Future<Map<String, dynamic>> post(String path, Object? body) async => _decode(
-    await _post(
-      _u(path),
-      _headers,
-      jsonEncode(body ?? {}),
-    ).timeout(const Duration(seconds: 120)),
-  );
+  Future<Map<String, dynamic>> post(String path, Object? body, {Duration timeout = const Duration(seconds: 120)}) async =>
+      _decode(await _post(_u(path), _headers, jsonEncode(body ?? {})).timeout(timeout));
 
   // ---- auth ----
   Future<void> login(String serverUrl, String username, String password) async {

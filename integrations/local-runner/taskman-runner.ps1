@@ -69,7 +69,45 @@ function Invoke-JsonGet([string]$url, [hashtable]$headers = @{}, [int]$timeoutSe
 if (-not (Test-Path $Config)) { Log "config not found: $Config (copy config.example.json to config.json)"; exit 1 }
 $cfg = Read-Json $Config
 $server = $cfg.server.TrimEnd('/')
-$auth = @{ Authorization = 'Bearer ' + $cfg.token; 'X-TaskMAN-Client' = 'local-runner.zip/{{TASKMAN_CLIENT_VERSION}}' }
+$RunnerVersion = '{{TASKMAN_CLIENT_VERSION}}'
+$auth = @{ Authorization = 'Bearer ' + $cfg.token; 'X-TaskMAN-Client' = "local-runner.zip/$RunnerVersion" }
+
+# The TaskMAN server carries the newest runner: twice a day it is compared and, when it changed, the files of this folder are
+# replaced (config.json and logs stay) and used from the next run. https only; "auto_update": false in config.json turns it off.
+function Update-Runner {
+    if ($cfg.auto_update -eq $false -or $RunnerVersion -notmatch '^[0-9a-f]{10}$') { return }
+    if ($server -notmatch '^(https://|http://(127\.0\.0\.1|localhost)(:|$))') { return }
+    $stamp = Join-Path $PSScriptRoot 'update.check'
+    if ((Test-Path $stamp) -and (Get-Item $stamp).LastWriteTimeUtc -gt [DateTime]::UtcNow.AddHours(-12)) { return }
+    [IO.File]::WriteAllText($stamp, $RunnerVersion)
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('taskman-runner-' + [Guid]::NewGuid().ToString('N'))
+    try {
+        $latest = ((Invoke-JsonGet "$server/api/integrations?format=json").files | Where-Object { $_.name -eq 'local-runner.zip' }).version
+        if ($latest -notmatch '^[0-9a-f]{10}$' -or $latest -eq $RunnerVersion) { return }
+        [void](New-Item -ItemType Directory $tmp)
+        (New-Object Net.WebClient).DownloadFile("$server/api/integrations/local-runner.zip", (Join-Path $tmp 'r.zip'))
+        Expand-Archive (Join-Path $tmp 'r.zip') (Join-Path $tmp 'x')
+        $src = Join-Path (Join-Path $tmp 'x') 'taskman-runner'
+        $main = Join-Path $src 'taskman-runner.ps1'
+        $errors = $null
+        [void][Management.Automation.Language.Parser]::ParseFile($main, [ref]$null, [ref]$errors)
+        if ($errors.Count -or -not [IO.File]::ReadAllText($main).Contains("'$latest'")) { throw 'the downloaded runner is not usable' }
+        # the running script last: a copy that stops half-way is repeated by the next check
+        foreach ($f in @(Get-ChildItem $src -Recurse -File | Sort-Object { $_.Name -eq 'taskman-runner.ps1' })) {
+            $rel = $f.FullName.Substring($src.Length + 1)
+            if ($rel -in @('config.json', 'runner.log', 'update.check')) { continue }
+            $dest = Join-Path $PSScriptRoot $rel
+            [void](New-Item -ItemType Directory -Force (Split-Path $dest))
+            Copy-Item $f.FullName $dest -Force
+        }
+        Log "runner updated $RunnerVersion -> $latest; used from the next run"
+    } catch {
+        Log "runner update failed: $($_.Exception.Message)"
+    } finally {
+        if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+    }
+}
+Update-Runner
 $lm = $cfg.lmstudio_url.TrimEnd('/')
 # Credentials may be supplied by the environment; never write them into model messages or logs.
 $modelAuth = @{}

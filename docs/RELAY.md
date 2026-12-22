@@ -15,6 +15,11 @@ Gemini وب، claude.ai و ChatGPT از سرورهای خارج از ایران 
    - `"origin_status":"ok"` ← آماده است. در Gemini/claude.ai/ChatGPT آدرس `https://taskman-relay.NAME.workers.dev/mcp` را بدهید.
    - غیر از ok ← هاست شما اتصال از Cloudflare را هم نمی‌پذیرد. از پشتیبانی هاست بخواهید دسترسی خارجی (یا IPهای Cloudflare) را برای این زیردامنه باز کند.
 
+## به‌روزرسانی خودکار رله
+رله را یک بار به مخزن عمومی وصل کنید تا با هر انتشار خودش به‌روز شود:
+Worker ← **Settings ← Build ← Connect** ← مخزن `TaskMAN-public` (یا fork خودتان) ← **Root directory**: `integrations/relay` ← **Deploy command**: `npx wrangler deploy --name نام-Worker-شما`.
+`ORIGIN` و `RELAY_SECRET` در Cloudflare می‌مانند و پاک نمی‌شوند (`keep_vars`).
+
 ## امنیت
 - رله فقط با `RELAY_SECRET` درست، آدرس خودش را به سرور معرفی می‌کند؛ هر درخواست همچنان کلید یا ورود TaskMAN لازم دارد.
 - محدودیت تلاش‌های ناموفق ورود، با IP واقعی کاربر (نه IP رله) حساب می‌شود.

@@ -30,6 +30,7 @@ import 'ui/task_page.dart';
 import 'ui/share_page.dart';
 import 'ui/timer_widgets.dart';
 import 'update.dart';
+import 'ui/server_update_page.dart';
 import 'l10n.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -147,9 +148,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
   }
 
-  void _checkUpdate() {
+  Future<void> _checkUpdate() async {
+    final api = context.read<Api>();
     final ctx = navigatorKey.currentContext;
-    if (ctx != null) AppUpdater.offer(ctx, context.read<Api>());
+    if (ctx == null) return;
+    await AppUpdater.offer(ctx, api);
+    // Admins: a newer server release on GitHub (notes + their choice to update).
+    final ctx2 = navigatorKey.currentContext;
+    if (ctx2 != null && ctx2.mounted) await ServerUpdateNotice.offer(ctx2, api);
   }
 
   @override

@@ -145,6 +145,26 @@ try {
         case $path === '/api/app/version':
             Http::json(\TaskMan\AppUpdate::info());
 
+            // ---- server self-update from the public GitHub releases (admins; installing needs their confirmation) ----
+            // no break
+        case $path === '/api/server/update' && $method === 'GET':
+            Http::json(\TaskMan\ServerUpdate::status(Auth::actor()));
+            // no break
+        case $path === '/api/server/update/check' && $method === 'POST':
+            Http::json(\TaskMan\ServerUpdate::status(Auth::actor(), true));
+            // no break
+        case $path === '/api/server/update/settings' && $method === 'POST':
+            Http::json(\TaskMan\ServerUpdate::saveSettings(Auth::actor(), Http::body()));
+            // no break
+        case $path === '/api/server/update/apply' && $method === 'POST':
+            Http::json(\TaskMan\ServerUpdate::apply(Auth::actor(), Http::body()));
+            // no break
+        case $path === '/api/server/update/dismiss' && $method === 'POST':
+            Http::json(\TaskMan\ServerUpdate::dismiss(Auth::actor(), Http::body()));
+            // no break
+        case $path === '/api/server/update/rollback' && $method === 'POST':
+            Http::json(\TaskMan\ServerUpdate::rollback(Auth::actor(), Http::body()));
+
             // ---- bots (Bale / Telegram webhooks) and timed work ----
             // no break
         case $method === 'POST' && preg_match('#^/api/bot/(bale|telegram)/(\d+)/([a-f0-9]{32})$#', $path, $m) === 1:

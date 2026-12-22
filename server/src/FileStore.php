@@ -167,6 +167,7 @@ final class FileStore
                 throw new HttpError(423, "file is locked by $who");
             }
             if ($f && $f['sha256'] === $sha) {
+                WriteBack::written($a, 'file', $f['id'], (int)$f['version_no']);
                 $res = ['file_id' => $f['id'], 'path' => $f['path'], 'version' => (int)$f['version_no'], 'size' => $size, 'sha256' => $sha, 'unchanged' => true];
                 if ($plan['kind'] !== 'plain') {
                     $res += ['requested_path' => $requested, 'reason' => $plan['reason']];
@@ -207,6 +208,7 @@ final class FileStore
                 Sync::serverInsert('files', $fields + ['id' => $id, 'user_id' => $a->userId, 'project_id' => $projectId, 'path' => $path,
                     'category' => $category] + array_filter($extra, fn ($v) => $v !== null));
             }
+            WriteBack::written($a, 'file', $id, $ver);
             $routed = $plan['kind'] === 'plain' ? [] : DocIdentity::after($a, $projectId, $plan, $id, $ver, $requested, $path);
             $path = $routed['routed_to'] ?? $path;
             Blobs::onNewVersion($projectId, $versionId); // after the file row exists: the storage app may pick it up at once
@@ -239,6 +241,25 @@ final class FileStore
             $bytes = $in['content'];
         } else {
             throw new HttpError(400, "'content' (text) or 'content_base64' is required");
+        }
+        // 2.3: an AI writing over an existing file must name the version it edited, and may not damage the text.
+        if ($a->isAgent()) {
+            Projects::get($a, $pid);
+            $existing = self::find($a, $pid, self::cleanPath((string)($in['path'] ?? '')));
+            if ($existing) {
+                WriteBack::requireBase($a, $existing, $in);
+                $kind = TextGuard::kindForPath($existing['path']);
+                if ($kind !== null && !isset($in['content_base64']) && (int)$existing['size'] <= 2000000) {
+                    try {
+                        $old = @file_get_contents(Blobs::path($a->userId, self::versionRow($existing, null)));
+                    } catch (\Throwable) {
+                        $old = null; // stored elsewhere and not reachable now: the version check above still holds
+                    }
+                    if (is_string($old) && mb_check_encoding($old, 'UTF-8')) {
+                        TextGuard::enforce($a, $pid, 'file', $existing['id'], $old, $bytes, $in, $kind);
+                    }
+                }
+            }
         }
         return self::store($a, $pid, (string)($in['path'] ?? ''), $bytes, null, Util::str($in, 'message', 500), Util::id($in, 'work_run_id', false),
             ['route' => true, 'place' => $in['place'] ?? null]);
@@ -439,7 +460,10 @@ final class FileStore
             $until = Auth::now() + $minutes * 60000;
             Sync::serverUpdate('files', $f['id'], ['locked_by' => $a->name, 'locked_until' => $until]);
             History::log($a, $f['project_id'], null, 'file_locked', "{$f['path']} ($minutes دقیقه)");
-            return ['ok' => true, 'locked_until' => date('Y-m-d H:i', intdiv($until, 1000))];
+            $checkout = WriteBack::openForLock($a, $f, $minutes, $in);
+            return ['ok' => true, 'locked_until' => date('Y-m-d H:i', intdiv($until, 1000)), 'base_version' => (int)$f['version_no']]
+                + ($checkout ? ['checkout_id' => $checkout, 'writeback' => 'Save your edit with write_file(base_version='
+                    . $f['version_no'] . ') — unlock_file without a new version needs no_change_reason.'] : []);
 
         });
     }
@@ -452,6 +476,15 @@ final class FileStore
         // Owner of the lock or the human user (admin) may unlock.
         if (($who = self::lockedByOther($a, $f)) && !$a->can('admin')) {
             throw new HttpError(423, "file is locked by $who");
+        }
+        if ($a->isAgent() && WriteBack::current($a, 'file', $f['id'])) {
+            // locked to edit, nothing saved yet: either save the edit or say why not
+            if (mb_strlen(trim((string)($in['no_change_reason'] ?? ''))) < 10) {
+                throw new HttpError(409, "you locked {$f['path']} to edit it but saved no new version. Save your edited version "
+                    . "first (write_file with base_version={$f['version_no']}, or the upload API for binary files), or pass "
+                    . 'no_change_reason if nothing needed to change.');
+            }
+            WriteBack::release($a, ['file_id' => $f['id'], 'reason' => (string)$in['no_change_reason']]);
         }
         Sync::serverUpdate('files', $f['id'], ['locked_by' => null, 'locked_until' => null]);
         History::log($a, $f['project_id'], null, 'file_unlocked', $f['path']);

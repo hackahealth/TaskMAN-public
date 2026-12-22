@@ -98,7 +98,7 @@ files = {}
 for i, (path, content) in enumerate([("docs/مشخصات فنی.md", "متن سند " * 50), ("calc/load.csv", "a,b\n1,2\n"),
                                       ("dwg/sld.bin", "x" * 3000)]):
     files[path] = ok(*T("write_file", {"project_id": p, "path": path, "content": content}, A))["file_id"]
-ok(*T("write_file", {"project_id": p, "path": "docs/مشخصات فنی.md", "content": "نسخه دوم " * 40}, A))
+ok(*T("write_file", {"project_id": p, "path": "docs/مشخصات فنی.md", "content": "نسخه دوم " * 40, "base_version": 1}, A))
 def read(fid, tok=U, **kw): return ok(*T("read_file", {"file_id": fid}, tok, **kw))["content"]
 orig = {k: read(v) for k, v in files.items()}
 
@@ -139,7 +139,7 @@ assert ok(*T("get_project_storage", {"project_id": p}))["cached_on_server"] == 0
 assert {k: read(v) for k, v in files.items()} == orig  # fetched back from WebDAV
 s, dl = req("GET", f"/api/files/{files['dwg/sld.bin']}/download", None, U, raw=True); assert s == 200 and dl == b"x" * 3000
 # a new version goes to the server first and then to the project's place
-ok(*T("write_file", {"project_id": p, "path": "calc/load.csv", "content": "a,b\n3,4\n"}, A))
+ok(*T("write_file", {"project_id": p, "path": "calc/load.csv", "content": "a,b\n3,4\n", "base_version": 1}, A))
 assert ok(*T("get_project_storage", {"project_id": p}))["waiting"] == 1
 ok(*T("storage_sync_now", {})); assert ok(*T("get_project_storage", {"project_id": p}))["waiting"] == 0
 assert read(files["calc/load.csv"]) == "a,b\n3,4\n"

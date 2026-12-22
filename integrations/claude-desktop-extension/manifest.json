@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "taskman",
   "display_name": "TaskMAN",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Projects, cascading tasks, files and shared AI memory from your own TaskMAN server.",
   "long_description": "Connects Claude Desktop to your own TaskMAN server. Runs on your computer, so it works even when the server is only reachable from inside Iran.",
   "author": {
@@ -19,7 +19,8 @@
       ],
       "env": {
         "TASKMAN_URL": "${user_config.server_url}",
-        "TASKMAN_TOKEN": "${user_config.api_token}"
+        "TASKMAN_TOKEN": "${user_config.api_token}",
+        "TASKMAN_AUTO_UPDATE": "${user_config.auto_update}"
       }
     }
   },
@@ -48,6 +49,13 @@
         "${HOME}/Desktop",
         "${HOME}/Downloads"
       ]
+    },
+    "auto_update": {
+      "type": "boolean",
+      "title": "به‌روزرسانی خودکار",
+      "description": "کد جدید افزونه از سرور TaskMAN خودتان گرفته می‌شود و از اجرای بعدی Claude Desktop به کار می‌رود",
+      "required": false,
+      "default": true
     }
   },
   "compatibility": {

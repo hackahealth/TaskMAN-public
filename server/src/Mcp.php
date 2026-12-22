@@ -125,7 +125,7 @@ final class Mcp
                 'name' => $name,
                 'description' => $t['description'],
                 'inputSchema' => $t['input'],
-                'annotations' => ['readOnlyHint' => $t['read'], 'destructiveHint' => str_starts_with($name, 'delete_') || $name === 'forget'],
+                'annotations' => ['readOnlyHint' => $t['read'], 'destructiveHint' => str_starts_with($name, 'delete_') || $name === 'forget' || $name === 'apply_server_update' || $name === 'rollback_server_update'],
             ] + (!empty($t['meta']) ? ['_meta' => $t['meta']] : []);
         }
         return $out;

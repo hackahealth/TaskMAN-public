@@ -774,6 +774,12 @@ final class Tasks
                 throw new HttpError(422, "AIs must report what they did: give 'result' (at least a sentence), and when relevant "
                     . "'changes' (what was created/changed), 'remaining' and 'blockers'. The task was not closed.");
             }
+            if ($a->isAgent() && $t['project_id']) {
+                // 2.3: what the AI changed must be in TaskMAN before the task counts as done
+                $c = Db::pdo()->prepare("SELECT MAX(created_at) FROM history WHERE user_id=? AND task_id=? AND actor_name=? AND action='task_claimed'");
+                $c->execute([$a->userId, $t['id'], $a->name]);
+                WriteBack::guardFinish($a, $t['project_id'], (string)$result, (int)($c->fetchColumn() ?: $t['created_at']), $in);
+            }
             $completion = WorkflowV2::completion($a, $t, $in, $result);
             if ($completion['review']) {
                 // A second model (or the user) checks AI work before it counts as done.

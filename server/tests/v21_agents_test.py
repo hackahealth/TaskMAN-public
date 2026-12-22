@@ -73,7 +73,7 @@ owner = sql("SELECT id FROM users WHERE username='yaghoob'")
 # ---------------------------------------------------------------- 2. whoami / guide: server block
 me = tool('whoami', token=A)
 srv = me['server']
-assert set(srv) == {'app_version', 'schema', 'schema_installed', 'php'}, srv
+assert set(srv) == {'server_version', 'app_version', 'schema', 'schema_installed', 'php'}, srv
 assert isinstance(srv['schema'], int) and srv['schema'] >= 16, srv
 assert srv['schema_installed'] == int(sql("SELECT v FROM meta WHERE k='schema_version'")), srv
 assert srv['php'].count('.') >= 2, srv
@@ -87,7 +87,7 @@ guide = tool('get_agent_guide', token=A)
 assert guide['server'] == srv
 for needle in ('get_doc_rules', 'duplicate_of', 'allow_duplicate', 'recorded automatically', 'workspace'):
     assert needle in guide['guide'], needle
-assert len(guide['guide']) < 11300, len(guide['guide'])  # 2.0 guide was 9.8k chars; growth stays under ~1.5k
+assert len(guide['guide']) < 11700, len(guide['guide'])  # 2.0 guide was 9.8k chars; 2.3 write-back rule adds ~0.4k
 print('whoami/guide server block OK', srv)
 
 # ---------------------------------------------------------------- 1. implicit runs

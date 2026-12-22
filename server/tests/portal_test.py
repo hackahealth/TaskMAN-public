@@ -264,7 +264,7 @@ assert s0["reply_by"] == "مهدی رضایی", s0
 assert any(m["to"] == "consult@example.ir" for m in MAILS[n:]), "reply mail"
 
 # next revision: being revised, then issued again and approved with code A
-ok(*T("write_file", {"project_id": p, "path": "docs/spec.docx", "content_base64": base64.b64encode(docx("Word")).decode()}, A))
+ok(*T("write_file", {"project_id": p, "path": "docs/spec.docx", "base_version": 1, "content_base64": base64.b64encode(docx("Word")).decode()}, A))
 ok(*T("set_file_info", {"file_id": f1, "revision": "01"}, A))
 assert {d["code"]: d for d in ok(*P("GET", f"projects/{p}/documents", tok=CL))["documents"]}["PV-EL-SPC-001"]["stage"]["key"] == "revising"
 ok(*T("portal_publish", {"project_id": p, "file_ids": [f1], "notify": False}))

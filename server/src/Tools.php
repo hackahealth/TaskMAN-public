@@ -1209,7 +1209,7 @@ final class Tools
         $defs['list_memories']['input']['properties'] = (object)$mp;
         $defs += Collaboration::tools();
         // 1.7: task-manager tools (server core) and scheduling tools (reminders, recurrence, templates, calendar)
-        foreach (['TaskMan\\TaskTools', 'TaskMan\\ScheduleTools', 'TaskMan\\ProposalHub', 'TaskMan\\MemoryGraphTools', 'TaskMan\\AiEngine', 'TaskMan\\WorkflowV2', 'TaskMan\\DocumentV2Tools', 'TaskMan\\DocRules', 'TaskMan\\ProjectReorganize', 'TaskMan\\DocIdentity', 'TaskMan\\Companies', 'TaskMan\\V22Tools', 'TaskMan\\DesignParadigm', 'TaskMan\\VoiceIntent'] as $extra) {
+        foreach (['TaskMan\\TaskTools', 'TaskMan\\ScheduleTools', 'TaskMan\\ProposalHub', 'TaskMan\\MemoryGraphTools', 'TaskMan\\AiEngine', 'TaskMan\\WorkflowV2', 'TaskMan\\DocumentV2Tools', 'TaskMan\\DocRules', 'TaskMan\\ProjectReorganize', 'TaskMan\\DocIdentity', 'TaskMan\\Companies', 'TaskMan\\V22Tools', 'TaskMan\\DesignParadigm', 'TaskMan\\VoiceIntent', 'TaskMan\\WriteBack', 'TaskMan\\ServerUpdate'] as $extra) {
             if (class_exists($extra)) {
                 $defs += $extra::tools();
             }
@@ -1249,6 +1249,7 @@ final class Tools
         ] as $name=>$props) {
             $defs[$name]['input']['properties']=(object)((array)$defs[$name]['input']['properties']+$props);
         }
+        $defs = WriteBack::patch($defs); // 2.3: base_version, damage guard, write-back on finish
         $defs['browse_files']['input']['properties']->view['enum']=['auto','mdl','category','path','daily','monthly','yearly','flat'];
         foreach ($defs as &$definition) {
             if (!$definition['read']) {
@@ -1311,8 +1312,11 @@ final class Tools
             }
             return $out;
         };
-        $atomicTools = ['create_project','update_project','update_project_brief','add_contact','create_task','create_subtasks','update_task','delete_task','assign_project','mark_processed','claim_task','complete_task','review_task','remember','update_memory','forget','log_activity','write_file','set_file_info','lock_file','unlock_file','delete_file','restore_file','save_agent_job','delete_agent_job','run_agent_job_now','finish_agent_job','start_work_run','checkpoint_work_run','finish_work_run','set_file_view','set_ai_permission','set_ai_suggestion','add_document_comment','set_document_comment_status'];
+        $atomicTools = ['create_project','update_project','update_project_brief','add_contact','create_task','create_subtasks','update_task','delete_task','assign_project','mark_processed','claim_task','complete_task','review_task','remember','update_memory','forget','log_activity','write_file','set_file_info','lock_file','unlock_file','delete_file','restore_file','save_agent_job','delete_agent_job','run_agent_job_now','finish_agent_job','start_work_run','checkpoint_work_run','finish_work_run','set_file_view','set_ai_permission','set_ai_suggestion','add_document_comment','set_document_comment_status','checkout_document','release_checkout','resolve_quarantine','restore_project_text'];
         $out = in_array($name, $atomicTools, true) ? Atomic::run($a->userId, $execute) : $execute();
+        if ($a->isAgent() && is_array($out) && ($out === [] || !array_is_list($out)) && ($wb = WriteBack::notice($a))) {
+            $out['writeback_required'] = $wb; // 2.3: every answer reminds an AI of edits it has not saved back
+        }
         if ($a->isAgent() && isset(self::AUTO_RECALL[$name]) && is_array($out) && !array_is_list($out)) {
             $out = self::withMemory($a, $name, $args, $out);
         }

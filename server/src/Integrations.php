@@ -9,6 +9,8 @@ namespace TaskMan;
  *   GET /api/integrations                 list (JSON) with download links
  *   GET /api/integrations/{name}          the file, with the address of the server it was downloaded from
  *   ?server=https://…                     another public address (e.g. the relay) instead of this one
+ *   GET /api/integrations/claude-desktop.js   the code of the desktop extension alone: an installed extension updates
+ *                                         itself with it (2.4); the local runner does the same with its zip
  * Contains no secrets (keys are entered by the user when installing), so no login is needed.
  */
 final class Integrations
@@ -91,6 +93,16 @@ final class Integrations
 
     public static function download(string $name): never
     {
+        if ($name === 'claude-desktop.js') {
+            $path = self::root() . '/claude-desktop-extension/server/index.js';
+            if (!is_file($path)) {
+                throw new HttpError(404, 'missing on server: claude-desktop-extension');
+            }
+            header('Content-Type: application/javascript; charset=utf-8');
+            header('Cache-Control: no-store');
+            echo self::fill((string)file_get_contents($path), self::server(), 'claude-desktop.mcpb');
+            exit;
+        }
         $f = self::FILES[$name] ?? throw new HttpError(404, 'unknown integration: ' . $name);
         $root = self::root();
         $server = self::server();

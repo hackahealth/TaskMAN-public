@@ -4,3 +4,4 @@ config.*.json
 runner.log
 runner.log.old
 __pycache__/
+update.check

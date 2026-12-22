@@ -11,13 +11,13 @@ If the taskman tools are not authenticated yet, tell the user to run `/mcp auth 
 ## Smart workflows (do them when asked, e.g. «کارهای معوق رو انجام بده»)
 - **Triage the inbox:** for each inbox item, choose the project from its content (people, places, topics) by comparing with each project's brief, contacts and open tasks, then `assign_project`. If more than one project fits, ask. For call/SMS items whose number is not a contact, ask before adding it (`add_contact` inside `assign_project`).
 - **Sub-tasks from notes:** for each item in `unprocessed_notes`, extract concrete follow-ups and call `create_subtasks` with `mark_parent_processed: true`; if nothing is actionable, `mark_processed`.
-- **Project briefs:** for each project in `stale_briefs`, read `get_project_context`, then `update_project_brief` with a complete Persian brief (goal and current state, key decisions, open issues and next steps, important people; under ~400 words).
+- **Project briefs:** for each project in `stale_briefs`, read `get_project_context`, then `update_project_brief` with a complete Persian brief (goal and current state, key decisions, open issues and next steps, important people), as Markdown with headings and normal spacing; pass `base_brief_updated_at`.
 
 ## Rules
 - Write titles, descriptions, briefs and memories in Persian unless the project is in another language.
 - **Files:** `write_file` is for text only (md, txt, csv, json, code). For any binary or large file (xlsx, docx, pdf, dxf, dwg, images, zip) **never** write base64 into a tool call — upload it with a shell command using the chunked API (see below) or ask the user to upload it in the TaskMAN app.
 - **Reading a file:** `get_file_content` (see the 2.2 rules below). **Moving files from a code sandbox (download / upload):** call `get_api_token` once (a permanent token with your rights; keep it inside your code sandbox, never in files, tasks or chat), then from your shell with `Authorization: Bearer <token>`: download `GET <base_url>/api/files/<file_id>/download[?version=N]`; upload `POST <base_url>/api/files/upload` (multipart `file`, `project_id`, `path`) or, for big files, 1 MB pieces to `POST /api/upload/chunk` then `POST /api/upload/finish`. The TaskMAN server fetches and stores files wherever the project keeps them — you never need access to Google Drive, Dropbox, FTP or the user's computer, and you are never told where a file is kept. If your sandbox has no internet: `read_file` still gives text files and the extracted text of pdf/docx/xlsx, and `create_upload_link` gives the user a page to pick a file. Do not send or request file bytes as base64 (off unless the user turned it on).
-- Files that others may edit: `lock_file` → `write_file` (with a message) → `unlock_file`.
+- Files that others may edit: `checkout_document` → `write_file` (with `base_version` and a message). Never leave an edit only in the chat.
 - Taking a task to work on it: `claim_task`; when done: `complete_task` with a short result.
 - Memory: `recall` before answering, `remember` on your own (see the 2.2 rules below); not chit-chat.
 - After meaningful changes: `log_activity` with one line.
@@ -42,13 +42,19 @@ Write new model-facing handoffs, execution summaries and reusable task instructi
 Start with get_task_context when available. Fetch omitted instructions and applicable project standards before acting. Structure handoffs as Goal, Current state, Changes, Evidence, Decisions, Open work, Next action. Distinguish implemented, tested, published and deployed. Do not claim token savings without measurement against the target tokenizer. See docs/AGENT-CONTEXT.md for the full contract.
 
 <!-- taskman-core:start (generated from integrations/common/core.md) -->
-## TaskMAN 2.2 — shared rules (same for Claude, ChatGPT, Gemini and local models)
+## TaskMAN 2.3 — shared rules (same for Claude, ChatGPT, Gemini and local models)
 The server's guide (`get_agent_guide`, also sent when the connector starts) is the single source of truth; this block only repeats the essentials.
 
 **Memory — use it like your own memory, without being asked**
 - Before answering or working on anything that may depend on earlier facts, decisions or preferences: `recall` (query = the question or the work, `project_id`). `get_project_context` with `focus` gives the memories relevant to your work; task tools (`get_task`, `claim_task`, `create_task`, `start_work_run`, `ask_project`) attach `related_memories` — read and follow them. `standing_memories` are rules to always follow.
 - When the user states a decision, preference, fact, correction or instruction: `remember` ONE self-contained sentence, with `kind`, and a `topic` slot for values that change (e.g. `foundation.depth`). Repeating is harmless (deduplicated); the same sentence with new numbers or the same topic replaces the older memory. If the user confirmed it live: `user_confirmed: true`.
 - Answers may list `possible_conflicts`: if the new memory changes an earlier one use `supersedes`; if they contradict, ask the user.
+
+**Write-back — the server enforces it (2.3)**
+- An edit that stays in your chat does not exist for the user or the other AIs. Before you edit a document, the project brief or the description: `checkout_document` (returns the current text and `base_version`).
+- Then save the COMPLETE edited version back: `write_file` with `base_version` and a `message`, `update_project_brief` with `base_brief_updated_at`, `update_project` for the description, or the upload API with the same path for binary files. If nothing needed changing: `release_checkout` with a reason.
+- Until you do, every answer carries `writeback_required`, and `finish_work_run`, `complete_task` and `unlock_file` are refused. A report saying you changed something while you saved nothing is refused too.
+- Keep the Markdown headings, lists and normal spaces between words. Never compress, abbreviate or write "rest unchanged". Damaging writes are refused (422) and kept in quarantine for the user; `project_text_history` / `restore_project_text` roll a damaged brief back.
 
 **Files**
 - Read any project file inside the answer with `get_file_content`: text, PDF pages (`pages: "2-4"`), pages or images as images (`as_image: true`), or the bytes in base64 pieces (`mode: "bytes"`). No download link or other domain is needed.
@@ -57,6 +63,9 @@ The server's guide (`get_agent_guide`, also sent when the connector starts) is t
 
 **Voice**
 - In a voice conversation give what the user said to `voice_command`; read its `reply` aloud. Keep spoken answers to 1–3 short sentences, no tables or lists.
+
+**Updating TaskMAN itself**
+- Only when the user asks in the conversation: `check_server_update`, tell them the version and main changes, `apply_server_update` with exactly that version, then `check_server_update` again until `current` is the new version. The apps and connector files come with the server.
 
 **Documents**
 - Before engineering output: `get_design_paradigm`, `get_project_standards`, `get_document_signers`. Issue / revise / transmit through TaskMAN: the MDL, MDR, project status and memory are updated together (`check_document_sync` shows anything behind).

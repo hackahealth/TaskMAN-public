@@ -104,7 +104,16 @@ final class StorageAgent
             usleep(700000);
             self::seen($st['id']);
         } while (true);
-        return ['jobs' => $jobs, 'name' => $st['name'], 'time' => Auth::now()];
+        return ['jobs' => $jobs, 'name' => $st['name'], 'time' => Auth::now()] + self::app();
+    }
+
+    /** 2.4: sha256 of the Windows app in this server package; an app with another hash replaces itself with it. */
+    private static function app(): array
+    {
+        $dir = dirname(__DIR__) . '/public/downloads';
+        $v = is_file("$dir/version.json") ? json_decode((string)file_get_contents("$dir/version.json"), true) : null;
+        $sha = is_array($v) ? (string)($v['storage_sha256'] ?? '') : '';
+        return $sha !== '' && is_file("$dir/TaskMAN-Storage.exe") ? ['app_sha256' => $sha] : [];
     }
 
     private static function version(array $st, int $vid): array

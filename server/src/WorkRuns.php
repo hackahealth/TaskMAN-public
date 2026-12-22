@@ -222,6 +222,9 @@ final class WorkRuns
                 throw new HttpError(400, 'artifact needs file_id or task_id');
             }
         }
+        if ($status === 'completed' && !empty($r['project_id']) && empty($in['_writeback_checked'])) {
+            WriteBack::guardFinish($a, $r['project_id'], $report . "\n" . (string)($in['changes'] ?? ''), (int)$r['started_at'], $in);
+        }
         $now = Auth::now();
         Db::pdo()->prepare("UPDATE agent_runs SET status=?,report=?,changes_text=?,remaining=?,blockers=?,next_step=?,artifacts=?,updated_at=?,finished_at=? WHERE id=? AND status='running'")
             ->execute([$status,$report,Util::str($in, 'changes', 60000),Util::str($in, 'remaining', 20000),Util::str($in, 'blockers', 20000),Util::str($in, 'next_step', 20000),json_encode($in['artifacts'] ?? []),$now,$now,$r['id']]);
@@ -314,7 +317,8 @@ final class WorkRuns
         Db::pdo()->prepare('INSERT INTO run_events (run_id,actor_id,tool,details,created_at) VALUES (?,?,?,?,?)')->execute([$id,$a->agentId,$tool,json_encode(['input' => $safe,'output' => array_intersect_key($out, array_flip(['file_id','task_id','memory_id','version','status']))], JSON_UNESCAPED_UNICODE),Auth::now()]);
         Db::pdo()->prepare('UPDATE agent_runs SET updated_at=?,lease_until=? WHERE id=?')->execute([Auth::now(),Auth::now() + 1800000,$id]);
         if (in_array($tool, ['complete_task','finish_agent_job'], true)) {
-            self::finish($a, ['run_id' => $id,'report' => $in['result'] ?? 'کار انجام شد و نتیجه در تسک ثبت شد.','changes' => $in['changes'] ?? null,'remaining' => $in['remaining'] ?? null,'blockers' => $in['blockers'] ?? null]);
+            self::finish($a, ['run_id' => $id,'report' => $in['result'] ?? 'کار انجام شد و نتیجه در تسک ثبت شد.','changes' => $in['changes'] ?? null,'remaining' => $in['remaining'] ?? null,'blockers' => $in['blockers'] ?? null,
+                'no_writeback_reason' => $in['no_writeback_reason'] ?? null, '_writeback_checked' => $tool === 'complete_task']);
         }
     }
 }

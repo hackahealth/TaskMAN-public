@@ -25,7 +25,7 @@ final class Health
         }
         $owner = $a->userId;
         $checks = [];
-        foreach (['cron', 'bots', 'mail', 'storages', 'reminders', 'schema', 'php', 'disk', 'errors', 'app', 'gcal'] as $fn) {
+        foreach (['cron', 'bots', 'mail', 'storages', 'reminders', 'schema', 'php', 'disk', 'errors', 'app', 'update', 'gcal'] as $fn) {
             try {
                 foreach (self::$fn($owner) as $c) {
                     $checks[] = $c;
@@ -233,6 +233,18 @@ final class Health
         return [self::c('app', 'نسخهٔ منتشرشدهٔ اپ اندروید', $i['available'] ? 'ok' : 'warn',
             $i['available'] ? 'نسخهٔ ' . $i['version'] . ' (build ' . $i['build'] . ')' : 'فایل APK روی سرور نیست', null,
             ['version' => $i['version'] ?? null, 'build' => $i['build'] ?? null])];
+    }
+
+    private static function update(int $owner): array
+    {
+        $st = ServerUpdate::status(new Actor($owner, null, 'health', [], null));
+        $l = $st['latest'];
+        if ($st['available']) {
+            return [self::c('update', 'به‌روزرسانی سرور', 'warn', 'نسخهٔ ' . $l['version'] . ' منتشر شده (فعلی: ' . $st['current']
+                . ') — تنظیمات ← به‌روزرسانی سرور', $st['checked_at'], ['latest' => $l['version'], 'current' => $st['current']])];
+        }
+        return [self::c('update', 'به‌روزرسانی سرور', $st['error'] ? 'warn' : 'ok', $st['error'] ? 'بررسی گیت‌هاب ناموفق: ' . $st['error']
+            : ($st['checked_at'] ? 'سرور به‌روز است (' . $st['current'] . ')' : 'هنوز بررسی نشده'), $st['checked_at'], ['current' => $st['current']])];
     }
 
     private static function gcal(int $owner): array

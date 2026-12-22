@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-const version = "1.0.0"
+const version = "1.1.0"
 
 type config struct {
 	Server string `json:"server"`
@@ -281,7 +281,8 @@ func run(c *config, wait int) error {
 			return err
 		}
 		var out struct {
-			Jobs []job `json:"jobs"`
+			Jobs []job  `json:"jobs"`
+			App  string `json:"app_sha256"`
 		}
 		if err == nil {
 			if resp.StatusCode == 200 {
@@ -322,6 +323,9 @@ func run(c *config, wait int) error {
 				logf("error: %v", jerr)
 			}
 		}
+		if len(out.Jobs) == 0 && selfUpdate(c, out.App) {
+			return nil // the new version is running
+		}
 	}
 }
 
@@ -332,8 +336,13 @@ func main() {
 	setupOnly := flag.Bool("setup-only", false, "pair and exit")
 	wait := flag.Int("poll-wait", 20, "seconds the server may hold each request")
 	auto := flag.String("autostart", "", "on / off: start with Windows")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Bool("minimized", false, "(used by the Windows start-up entry)")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("TaskMAN-Storage " + version)
+		return
+	}
 
 	_ = os.MkdirAll(home(), 0o700)
 	if f, err := os.OpenFile(filepath.Join(home(), "storage.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {

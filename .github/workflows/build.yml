@@ -53,7 +53,7 @@ jobs:
           go-version: "1.22"
       - name: Build storage app (for the test)
         working-directory: integrations/storage-agent
-        run: go vet ./... && go build -o /tmp/taskman-storage .
+        run: go vet ./... && go test ./... && go build -o /tmp/taskman-storage .
       - name: Lint
         run: |
           for f in server/src/*.php server/public/index.php; do php -l "$f"; done
@@ -119,6 +119,12 @@ jobs:
           grep -q "AI ENGINE V2 OK" ai_engine_v2.txt
           B=http://127.0.0.1:8080 python3 tests/ai_native_adapters_test.py | tee ai_native.txt
           grep -q "AI NATIVE ADAPTERS OK" ai_native.txt
+          B=http://127.0.0.1:8080 python3 tests/v23_writeback_test.py | tee v23_writeback.txt
+          grep -q "v23 write-back: OK" v23_writeback.txt
+          python3 tests/server_update_test.py | tee server_update.txt
+          grep -q "SERVER UPDATE OK" server_update.txt
+          B=http://127.0.0.1:8080 python3 tests/client_update_test.py | tee client_update.txt
+          grep -q "CLIENT UPDATE OK" client_update.txt
           B=http://127.0.0.1:8080 python3 tests/v2_backup_test.py | tee v2_backup.txt
           grep -q "V2 BACKUP OK" v2_backup.txt
           B=http://127.0.0.1:8080 python3 tests/v21_identity_test.py | tee v21identity.txt
@@ -160,6 +166,10 @@ jobs:
         run: |
           echo "$KS" | base64 -d > app/android/app/release.jks
           printf "storeFile=release.jks\nstorePassword=%s\nkeyAlias=taskman\nkeyPassword=%s\n" "$PW" "$PW" > app/android/key.properties
+      - name: The release key is required for a public release
+        if: startsWith(github.ref, 'refs/tags/v') && github.repository == (vars.PUBLIC_REPO || 'hackahealth/TaskMAN-public')
+        run: |
+          test -f app/android/key.properties || { echo "secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD are missing: an APK signed with another key cannot update installed apps"; exit 1; }
       - name: Build APK
         working-directory: app
         run: |
@@ -179,8 +189,8 @@ jobs:
         with:
           name: TaskMAN-apk
           path: TaskMAN.apk
-      - name: GitHub Release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: GitHub Release (tags only; in the public repository the public-release job does it)
+        if: startsWith(github.ref, 'refs/tags/v') && github.repository != (vars.PUBLIC_REPO || 'hackahealth/TaskMAN-public')
         uses: softprops/action-gh-release@v2
         with:
           files: TaskMAN.apk
@@ -238,7 +248,10 @@ jobs:
           cp -r integrations/claude-desktop-extension integrations/gemini-cli-extension integrations/gemini-gem \
                 integrations/skills integrations/local-runner integrations/file-audit integrations/relay dist/integrations/
           V=$(grep -E '^version:' app/pubspec.yaml | sed -E 's/version: *//')
-          python3 -c "import json,hashlib,sys; v=sys.argv[1]; print(json.dumps({'version': v.split('+')[0], 'build': int(v.split('+')[1]), 'notes': sys.argv[2], 'sha256': hashlib.sha256(open('dist/public/downloads/TaskMAN.apk','rb').read()).hexdigest()}, ensure_ascii=False))" "$V" "$(git log -1 --pretty=%s)" > dist/public/downloads/version.json
+          # Notes shown in the app: the release notes of this version (docs/releases/<version>.md), else the commit subject.
+          NOTES_FILE="docs/releases/${V%%+*}.md"
+          if [ -f "$NOTES_FILE" ]; then NOTES=$(cat "$NOTES_FILE"); else NOTES=$(git log -1 --pretty=%s); fi
+          python3 -c "import json,hashlib,sys; v=sys.argv[1]; print(json.dumps({'version': v.split('+')[0], 'build': int(v.split('+')[1]), 'notes': sys.argv[2], 'sha256': hashlib.sha256(open('dist/public/downloads/TaskMAN.apk','rb').read()).hexdigest(), 'storage_sha256': hashlib.sha256(open('dist/public/downloads/TaskMAN-Storage.exe','rb').read()).hexdigest()}, ensure_ascii=False))" "$V" "$NOTES" > dist/public/downloads/version.json
           cat dist/public/downloads/version.json
           # Shared hosts (LiteSpeed/Apache under another user) answer 403 for files 600 / folders 700: normalise first.
           find dist -type d -exec chmod 755 {} + && find dist -type f -exec chmod 644 {} +
@@ -261,6 +274,66 @@ jobs:
         with:
           name: TaskMAN-server
           path: TaskMAN-server.zip
+
+  # Tag v<version> (same as app/pubspec.yaml): publish the release that installed servers update from.
+  # Runs in either repository:
+  #  - in the public one (free Actions minutes; tools/publish.sh pushes source and tag there): publishes to itself. Needs the
+  #    secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD;
+  #  - in the private one: syncs the source and publishes to the public one. Needs the
+  #    secret PUBLIC_REPO_TOKEN (fine-grained token, Contents: read/write on the public repository).
+  # Both need
+  # docs/releases/<version>.md (the features and fixes shown to admins). Optional variable PUBLIC_REPO (owner/name).
+  public-release:
+    needs: [web-and-server-package, android]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.web-and-server-package.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      PUBLIC_REPO: ${{ vars.PUBLIC_REPO || 'hackahealth/TaskMAN-public' }}
+      GH_TOKEN: ${{ github.repository == (vars.PUBLIC_REPO || 'hackahealth/TaskMAN-public') && github.token || secrets.PUBLIC_REPO_TOKEN }}
+      sha: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TaskMAN-server
+          path: rel
+      - uses: actions/download-artifact@v4
+        with:
+          name: TaskMAN-apk
+          path: rel
+      - name: Version, notes and checksums
+        id: v
+        run: |
+          test -n "$GH_TOKEN" || { echo "secret PUBLIC_REPO_TOKEN is not set"; exit 1; }
+          V=$(grep -E '^version:' app/pubspec.yaml | sed -E 's/version: *//')
+          VER=${V%%+*}; BUILD=${V##*+}
+          test "$GITHUB_REF_NAME" = "v$VER" || { echo "tag $GITHUB_REF_NAME does not match app/pubspec.yaml $V"; exit 1; }
+          grep -q "SERVER_VERSION = '$V'" server/src/Guide.php || { echo "server/src/Guide.php SERVER_VERSION is not $V"; exit 1; }
+          test -f "docs/releases/$VER.md" || { echo "docs/releases/$VER.md (release notes) is missing"; exit 1; }
+          (cd rel && sha256sum TaskMAN-server.zip TaskMAN.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"; echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+      - name: Sync the source to the public repository (no signing key)
+        if: github.repository != env.PUBLIC_REPO
+        run: |
+          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${PUBLIC_REPO}.git" pub
+          mkdir keep && for f in README.md README.fa.md LICENSE; do [ -f "pub/$f" ] && cp "pub/$f" keep/ || true; done
+          (cd pub && git rm -rq --ignore-unmatch . )
+          git archive HEAD | tar -x -C pub
+          rm -f pub/app/android/app/taskman-release.jks pub/app/android/key.properties
+          printf '\n# signing key of the official builds: never in the public repository\napp/android/app/*.jks\napp/android/key.properties\n' >> pub/.gitignore
+          cp keep/* pub/ 2>/dev/null || true
+          cd pub
+          git config user.name "TaskMAN release"; git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -qm "TaskMAN ${{ steps.v.outputs.ver }} (build ${{ steps.v.outputs.build }}) [skip ci]"
+          git push origin HEAD
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Publish the release (servers read it, admins decide)
+        run: |
+          gh release create "v${{ steps.v.outputs.ver }}" rel/TaskMAN-server.zip rel/TaskMAN.apk rel/SHA256SUMS.txt \
+            --repo "$PUBLIC_REPO" --target "$sha" \
+            --title "TaskMAN ${{ steps.v.outputs.ver }} (build ${{ steps.v.outputs.build }})" \
+            --notes-file "docs/releases/${{ steps.v.outputs.ver }}.md"
 
   integrations:
     needs: [draft-release]

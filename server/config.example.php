@@ -17,4 +17,10 @@ return [
     // Set to '' after the first user is created.
     'setup_key' => 'CHANGE_ME_TO_A_LONG_RANDOM_STRING',
 
+    // Server updates from GitHub releases (docs/UPDATES.md). Defaults: hackahealth/TaskMAN-public, api.github.com, on.
+    // 'update_repo' => 'hackahealth/TaskMAN-public',
+    // 'update_api' => 'https://api.github.com',
+    // 'update_check' => false,
+    // 'update_auto' => false, // never install by itself (otherwise the switch in Settings → Server update decides)
+
 ];

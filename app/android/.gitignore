@@ -15,3 +15,6 @@ key.properties
 **/*.jks
 /build/
 
+# TaskMAN: the release key is committed on purpose (private repo) so every APK has the same signature.
+!key.properties
+!app/taskman-release.jks

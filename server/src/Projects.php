@@ -75,9 +75,19 @@ final class Projects
         if (isset($in['status']) && in_array($in['status'], ['active', 'archived'], true)) {
             $f['status'] = $in['status'];
         }
+        $descChanged = array_key_exists('description', $f) && (string)$f['description'] !== (string)($p['description'] ?? '');
+        if ($descChanged) {
+            TextGuard::enforce($a, $id, 'description', $id, (string)($p['description'] ?? ''), (string)$f['description'], $in);
+        }
         if ($f) {
             Sync::serverUpdate('projects', $id, $f);
             History::log($a, $id, null, 'project_updated', $f['name'] ?? $p['name']);
+        }
+        if ($descChanged) {
+            WriteBack::versionDescription($a, $id, $p['description'] ?? null, $f['description']);
+        }
+        if (array_key_exists('description', $f)) {
+            WriteBack::written($a, 'description', $id, null);
         }
         return ['ok' => true];
     }
@@ -278,9 +288,11 @@ final class Projects
                 throw new HttpError(428, "pass base_brief_updated_at (the brief_updated_at value from get_project_context) "
                     . 'so a newer brief written by another AI is not overwritten');
             }
+            TextGuard::enforce($a, $id, 'brief', $id, (string)($p['brief'] ?? ''), $brief, $in);
             $now = max(Auth::now(), $current + 1);
-            Db::pdo()->prepare('INSERT INTO brief_versions (project_id, brief, author, created_at) VALUES (?, ?, ?, ?)')
+            Db::pdo()->prepare("INSERT INTO brief_versions (project_id, field, brief, author, created_at) VALUES (?, 'brief', ?, ?, ?)")
                 ->execute([$id, $brief, $a->name, $now]);
+            WriteBack::written($a, 'brief', $id, $now);
             Sync::serverUpdate('projects', $id, ['brief' => $brief, 'brief_updated_at' => $now, 'brief_author' => $a->name]);
             History::log($a, $id, null, 'brief_updated', mb_substr($brief, 0, 200));
             return ['ok' => true, 'brief_updated_at' => $now];
@@ -293,7 +305,7 @@ final class Projects
         $a->require('read');
         self::get($a, $id);
         $limit = max(1, min(100, $limit));
-        $st = Db::pdo()->prepare("SELECT id, brief, author, created_at FROM brief_versions WHERE project_id = ?
+        $st = Db::pdo()->prepare("SELECT id, brief, author, created_at FROM brief_versions WHERE project_id = ? AND field = 'brief'
                                    ORDER BY created_at DESC LIMIT $limit");
         $st->execute([$id]);
         return array_map([Util::class, 'withTime'], $st->fetchAll());

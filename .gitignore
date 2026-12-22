@@ -2,3 +2,7 @@ __pycache__/
 *.py[cod]
 
 /server/public/app
+
+# signing key of the official builds: never in the public repository
+app/android/app/*.jks
+app/android/key.properties

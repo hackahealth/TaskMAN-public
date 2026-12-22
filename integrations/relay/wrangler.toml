@@ -1,0 +1,8 @@
+# Cloudflare builds the relay from the public GitHub repository and redeploys it by itself when a release changes it:
+# Worker -> Settings -> Build -> Connect repository; root directory: integrations/relay (docs/RELAY.md).
+# "name" must be the name of your Worker. ORIGIN and RELAY_SECRET stay in the Cloudflare dashboard.
+name = "taskman-relay"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+keep_vars = true

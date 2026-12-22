@@ -96,6 +96,12 @@ final class Cron
                 }
             }
         }
+        // Once per server (not per workspace): is there a newer release on GitHub? Installs it (automatic installation on) or tells the admins.
+        try {
+            $out['server_update'] = ServerUpdate::tick();
+        } catch (\Throwable $e) {
+            error_log('TaskMAN server update check: ' . $e->getMessage());
+        }
         return $out;
     }
 

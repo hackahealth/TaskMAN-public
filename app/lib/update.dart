@@ -7,10 +7,11 @@ import 'api.dart';
 import 'ui/common.dart';
 import 'l10n.dart';
 
-/// The Android app updates itself from the TaskMAN server: when the server is upgraded it carries the new APK
-/// (public/downloads/TaskMAN.apk + version.json), and the app offers to install it.
+/// The Android app follows its TaskMAN server: when the server's version rises, the app offers the APK of that
+/// version. It downloads from its own server first (public/downloads/TaskMAN.apk); when the server has none, or the
+/// download fails, from the public GitHub release of the same version (apk_url / fallback_url of /api/app/version).
 class AppUpdater {
-  static bool _asked = false;
+  static int _asked = 0; // the build offered last: a later server update is offered again in the same run
 
   static bool get supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -27,7 +28,7 @@ class AppUpdater {
 
   /// On start / resume: offer the update once per app run.
   static Future<void> offer(BuildContext context, Api api, {bool manual = false}) async {
-    if (!supported || (_asked && !manual) || !api.loggedIn) return;
+    if (!supported || !api.loggedIn) return;
     Map<String, dynamic>? v;
     try {
       v = await check(api);
@@ -40,7 +41,9 @@ class AppUpdater {
       if (manual) toast(context, 'برنامه به‌روز است'.tr);
       return;
     }
-    _asked = true;
+    final build = (v['build'] as num?)?.toInt() ?? 0;
+    if (!manual && build == _asked) return;
+    _asked = build;
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -76,14 +79,29 @@ class AppUpdater {
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text('پنهان کردن'.tr))],
       ),
     );
+    final sources = <(String, String?)>[
+      (v['apk_url'] as String, v['sha256'] as String?),
+      if ((v['fallback_url'] ?? '').toString().isNotEmpty) (v['fallback_url'] as String, v['fallback_sha256'] as String?),
+    ];
+    _download(progress, sources, 0);
+  }
+
+  static void _download(ValueNotifier<String> progress, List<(String, String?)> sources, int i) {
+    final (url, sha) = sources[i];
+    final fromGithub = url.contains('github');
     try {
       OtaUpdate()
-          .execute(v['apk_url'] as String,
-              destinationFilename: 'TaskMAN.apk', sha256checksum: (v['sha256'] as String?)?.isEmpty == true ? null : v['sha256'] as String?)
+          .execute(url, destinationFilename: 'TaskMAN.apk', sha256checksum: (sha == null || sha.isEmpty) ? null : sha)
           .listen((e) {
+        if ((e.status == OtaStatus.DOWNLOAD_ERROR || e.status == OtaStatus.CHECKSUM_ERROR) && i + 1 < sources.length) {
+          progress.value = 'دریافت از سرور ناموفق بود؛ دریافت از گیت‌هاب…'.tr;
+          _download(progress, sources, i + 1);
+          return;
+        }
         switch (e.status) {
           case OtaStatus.DOWNLOADING:
-            progress.value = 'در حال دریافت… {0}٪'.trArgs([faDigits(e.value ?? '0')]);
+            final pct = faDigits(e.value ?? '0');
+            progress.value = fromGithub ? 'در حال دریافت از گیت‌هاب… {0}٪'.trArgs([pct]) : 'در حال دریافت… {0}٪'.trArgs([pct]);
           case OtaStatus.INSTALLING:
           case OtaStatus.INSTALLATION_DONE:
             progress.value = 'نصب…'.tr;

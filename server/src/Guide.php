@@ -8,7 +8,7 @@ namespace TaskMan;
 final class Guide
 {
     /** 2.2: version of this server package (the APK version comes from public/downloads/version.json). */
-    public const SERVER_VERSION = '2.2.0+16';
+    public const SERVER_VERSION = '2.4.0+18';
 
     /** 2.1: what is running — so an AI can tell an old server (or a half-done upgrade) from the one the guide describes. */
     public static function server(): array
@@ -63,12 +63,16 @@ provider capability, unread source or measured cost. Recheck access and current 
    do those, and never claim a task reserved for another AI). If something is pending, tell the user briefly and offer to do it.
 2. Before working on a project: get_project_context with focus = what you are about to do (brief, open tasks, the
    memories relevant to your work, standing rules, files, recent activity).
+W. WRITE-BACK (2.3, enforced): an edit left in your chat does not exist. checkout_document first (text + base_version),
+   then save the COMPLETE text back (write_file base_version / update_project_brief / update_project / upload same path)
+   or release_checkout with a reason; until then answers carry writeback_required and finishing is refused. Keep
+   Markdown and normal spaces; never compress or write "rest unchanged" (refused, quarantined).
 M. MEMORY (2.2), use it like your own: recall (query, project_id) before answering anything that may depend on earlier
    facts/decisions; task tools attach related_memories and standing_memories are rules: follow them. When the user states
    a decision, preference, fact or correction, remember ONE self-contained sentence (kind; topic slot for changing values).
    Repeats are deduplicated; same topic or new numbers replace the old memory. Live confirmation: user_confirmed=true.
    possible_conflicts: supersedes or ask the user.
-3. Files several agents may edit: lock_file -> write_file (with a message) -> unlock_file.
+3. Files several agents may edit: checkout_document (or lock_file) -> write_file (base_version, message) -> done.
    write_file is for TEXT only; never put a binary file (xlsx, docx, pdf, dxf, dwg, images, zip) into a tool call.
    Read files with get_file_content (text, PDF pages, images, base64 pieces): no link needed.
    Moving files from a code sandbox — for AIs connected with OAuth / a web connector / the relay: call get_api_token once (a permanent

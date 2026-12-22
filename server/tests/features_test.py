@@ -85,6 +85,10 @@ jid = ok(*T("save_agent_job", {"name": "خلاصه‌ها", "kind": "refresh_bri
 j = ok(*T("claim_due_job", {}, A))["job"]
 assert j and j["id"] == jid and "update_project_brief" in j["instructions"] and pid in j["instructions"], j
 assert ok(*T("claim_due_job", {}, A))["job"] is None  # claimed, not handed out twice
+# 2.3: a job that says it updated the brief must really have saved it
+s, d = T("finish_agent_job", {"job_id": jid, "status": "ok", "result": "خلاصه پروژه به‌روز شد."}, A); assert s == 409, (s, d)
+cur = ok(*T("checkout_document", {"project_id": pid, "target": "brief"}, A))
+ok(*T("update_project_brief", {"project_id": pid, "brief": "نسخه سوم", "base_brief_updated_at": cur["base_version"]}, A))
 ok(*T("finish_agent_job", {"job_id": jid, "status": "ok", "result": "خلاصه پروژه به‌روز شد."}, A))
 jobs = [x for x in ok(*T("list_agent_jobs", {}))["jobs"] if x["id"] == jid]
 assert jobs[0]["last_status"] == "ok" and jobs[0]["runs"] == 1 and jobs[0]["next_run_at"] > jobs[0]["last_run_at"], jobs
