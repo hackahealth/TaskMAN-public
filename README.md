@@ -5,7 +5,7 @@
 **A self-hosted, project-centric hub where people and AI models share the same tasks, documents and memory.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-2.2.0-blue)
+[![Version](https://img.shields.io/badge/version-2.4.0-blue)](https://github.com/hackahealth/TaskMAN-public/releases/latest)
 ![PHP](https://img.shields.io/badge/PHP-%E2%89%A5%208.1-777BB4?logo=php&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL%20%2F%20MariaDB-supported-4479A1?logo=mysql&logoColor=white)
 ![Flutter](https://img.shields.io/badge/Flutter-Web%20%7C%20Android-02569B?logo=flutter&logoColor=white)
@@ -28,6 +28,7 @@ It runs on ordinary shared hosting (PHP + MySQL, no Composer, no Docker) and shi
 - [Features](#features)
 - [Architecture](#architecture)
 - [Quick start](#quick-start)
+- [Updating](#updating)
 - [Connecting AI models](#connecting-ai-models)
 - [Endpoints](#endpoints)
 - [Repository layout](#repository-layout)
@@ -44,6 +45,7 @@ It runs on ordinary shared hosting (PHP + MySQL, no Composer, no Docker) and shi
 - **Built for engineering documents.** Document codes, revisions, MDL/MDR, transmittals, issue workflows, QA gates and generated DOCX/PDF that follow each project's standards.
 - **Your server, your data.** Self-hosted, with storage on the server, your laptop, FTP/SFTP, WebDAV, S3, Google Drive or Dropbox.
 - **Human in control.** AI results start as proposals; confirmations, issuing and destructive actions stay with people.
+- **Keeps itself up to date.** The server installs new GitHub releases with a backup and automatic return to the old code; the Android app and desktop extensions follow it.
 - **Persian-first, bilingual.** Full Persian and English UI, Jalali and Gregorian calendars, Persian/Latin digits.
 
 ## Features
@@ -66,6 +68,8 @@ It runs on ordinary shared hosting (PHP + MySQL, no Composer, no Docker) and shi
 | **Proposals** | Proposal and pro-forma hub with unique Jalali numbering, status workflow, history and conversion of won proposals into projects |
 | **Mobile** | Offline-first change queue with conflict handling, resumable chunked uploads, voice notes and photos, Android widgets and local notifications |
 | **Storage** | Server, FTP/SFTP, WebDAV, S3, Google Drive, Dropbox and a Windows storage agent for a laptop; server-side transfer and cache, versioning, project backup and restore |
+| **Enforced AI write-back (2.3)** | AIs check documents out before editing; the server refuses damaged or outdated text, keeps it in quarantine, and lists missed write-backs; brief and description history with rollback |
+| **Automatic updates (2.4)** | New GitHub releases are installed by the server after a SHA-256 check and a code backup; can also be started from the settings page or through a connected AI |
 | **Administration** | Users and roles, module/project/connection permissions, health page, optional Google Calendar, Persian/English UI with independent calendar and digit settings |
 
 A detailed status of every planned feature lives in [docs/FEATURES.md](docs/FEATURES.md).
@@ -117,17 +121,31 @@ A single tool registry backs every interface: the same operation is exposed as a
 **Requirements:** PHP 8.1+ with `pdo_mysql` and `mbstring` (plus `zip`, `curl`, `ftp` for full features), MySQL or MariaDB, HTTPS and a writable private folder.
 
 1. **Database.** Create a database and a user with all privileges in your hosting panel.
-2. **Upload.** Build or download `TaskMAN-server.zip` and extract it into your site folder.
+2. **Upload.** Download `TaskMAN-server.zip` from the [latest release](https://github.com/hackahealth/TaskMAN-public/releases/latest) and extract it into your site folder.
 3. **Install.** Open `https://your-domain/install.php`, enter your server address and database details, and press Install.
 4. **Sign in.** Save the generated admin credentials and open `https://your-domain/app/`.
 
 The installer creates the tables, places file storage outside the web root, writes `config.php`, creates the admin account and then locks and removes itself. Nothing in TaskMAN is tied to a fixed domain; the server address is asked at install time and every connector is generated for it.
 
-**Upgrading:** back up the database, `config.php` and private storage, extract the new package over the old one without touching `config.php` and `storage/`, and the migrations run on the first request.
-
-Optional extras: LibreOffice and the project fonts for paged Office-to-PDF conversion, Poppler and Tesseract for OCR, an embedding endpoint for semantic search, and a cron job every 5 minutes for reminders, transfers and scheduled work.
+Optional extras: LibreOffice and the project fonts for paged Office-to-PDF conversion, Poppler and Tesseract for OCR, an embedding endpoint for semantic search, and a cron job every 5 minutes for automatic updates, reminders, transfers and scheduled work.
 
 Full guide (Persian): [docs/INSTALL.md](docs/INSTALL.md).
+
+## Updating
+
+**From 2.3 or older: once by hand.** Versions before 2.3 have no updater, and 2.3 does not install by itself. Back up the database, `config.php` and private storage, extract `TaskMAN-server.zip` from the [latest release](https://github.com/hackahealth/TaskMAN-public/releases/latest) over the old installation without touching `config.php` and `storage/`, and the migrations run on the first request. On 2.3 you can press **Settings → Server update → Update** instead.
+
+**From 2.4 on**, with the cron job set up:
+
+| Part | How it updates |
+|---|---|
+| Server | Reads the releases of this repository every 12 hours and installs a newer one by itself. The switch is in **Settings → Server update**, which also has the manual update and rollback |
+| Through a connected AI | Ask it to update TaskMAN (`check_server_update`, `apply_server_update`, `rollback_server_update`); only for connections of the server's owner and admins |
+| Android app | Offers the APK that matches the server's version |
+| Claude Desktop extension, local runner, TaskMAN-Storage | Fetch their new version from your server. Copies installed before 2.4 must be reinstalled once |
+| Relay | Redeployed by Cloudflare once it is connected to this repository |
+
+Every installation is checked against `SHA256SUMS.txt`, backs up the current code first and puts it back if the new version does not run. The backup covers code, not the database. Details: [docs/UPDATES.md](docs/UPDATES.md).
 
 ## Connecting AI models
 
@@ -195,7 +213,7 @@ flutter pub get
 flutter run -d chrome          # or an Android device
 ```
 
-The CI workflow in [.github/workflows/build.yml](.github/workflows/build.yml) lints and tests the server against MariaDB, analyzes and tests the Flutter app, and builds the server package, web app and APK. Release signing uses repository secrets; no signing key is stored in this repository.
+The CI workflow in [.github/workflows/build.yml](.github/workflows/build.yml) lints and tests the server against MariaDB, analyzes and tests the Flutter app, and builds the server package, web app and APK. A `v*` tag publishes them as a release. Release signing uses repository secrets; no signing key is stored in this repository.
 
 ## Release history
 
@@ -208,15 +226,18 @@ The CI workflow in [.github/workflows/build.yml](.github/workflows/build.yml) li
 | 1.7 | Task manager, dashboards, recurrence and reminders, widgets, sync and system health |
 | 2.0 | Internal AI engine, scheduler roles, memory graph, output quality gates, proposal workflow |
 | 2.1 | Document identity with server-chosen paths, single-language MDL, project reorganization, shared AI memory |
-| **2.2** | Smart memory redesign, direct file reading in MCP, ChatGPT attachment import, document sync, design paradigm, company bank and project parties, voice commands |
+| 2.2 | Smart memory redesign, direct file reading in MCP, ChatGPT attachment import, document sync, design paradigm, company bank and project parties, voice commands |
+| 2.3 | Server update from GitHub releases, enforced AI write-back with quarantine and rollback |
+| **2.4** | Automatic installation, updates through AI connectors, self-updating extensions, runner and storage app |
 
-Upgrade notes for each release are in [docs/upgrades](docs/upgrades).
+Release notes are in [docs/releases](docs/releases) and on the [releases page](https://github.com/hackahealth/TaskMAN-public/releases); upgrade notes are in [docs/upgrades](docs/upgrades).
 
 ## Documentation
 
 | Guide | Topic |
 |---|---|
 | [INSTALL](docs/INSTALL.md) | Installation, portal, storage locations, security |
+| [UPDATES](docs/UPDATES.md) | Updating the server, app and extensions; publishing a release |
 | [AI-CONNECT](docs/AI-CONNECT.md) | Connecting Claude, ChatGPT, Gemini and local models |
 | [FEATURES](docs/FEATURES.md) | Feature-by-feature status |
 | [TEAM-MEMORY](docs/TEAM-MEMORY.md) | How shared memory, evidence and conflicts work |
