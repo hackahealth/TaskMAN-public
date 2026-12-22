@@ -11,6 +11,7 @@ Q=ok(tool('create_project',{'name':'AI isolation '+sfx}))['project_id']
 agent=ok(request('POST','/api/agents',{'name':'AI queue '+sfx,'kind':'local','scopes':['read','write'],'project_ids':[P]},USER))
 a=agent['token']
 seen=[]
+slow_lock=threading.Lock();slow_now=[];slow_peak=[]
 class Provider(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def do_POST(self):
@@ -25,7 +26,10 @@ class Provider(BaseHTTPRequestHandler):
             data=json.loads(raw)
             if data['model']=='fail':
                 self.send_response(503);self.end_headers();self.wfile.write(b'provider failure with private detail');return
-            if data['model']=='slow': time.sleep(.6)
+            if data['model']=='slow':
+                with slow_lock: slow_now.append(1); slow_peak.append(len(slow_now))
+                time.sleep(.6)
+                with slow_lock: slow_now.pop()
             content='پاسخ مستند آزمایشی'
             if 'Extract only explicit commitments' in data['messages'][0]['content']:
                 content=json.dumps({'items':[{'text':'ارسال گزارش تا موعد توافق‌شده','owed_by':'us','party':None,'due_at':None,'quote':'متعهد به ارسال گزارش هستیم'}]},ensure_ascii=False)
@@ -89,10 +93,15 @@ try:
     er=ok(tool('dispatch_ai_job',{'job_id':eid}));assert json.loads(er['result'])['embedding']==[.25,.5,.75]
     # Concurrency is reserved while provider request runs.
     slow=conn('slow',model='slow',max_concurrency=1)
-    j1=job(connection_id=slow['id']);j2=job(connection_id=slow['id'])
-    with futures.ThreadPoolExecutor(2) as pool:
-        outcomes=list(pool.map(lambda j:ok(tool('dispatch_ai_job',{'job_id':j})),[j1,j2]))
-    assert sum(x['job'] is not None for x in outcomes)==1,outcomes
+    # A worker of PHP's test server may take both connections and answer them one after the other; then both rightly run.
+    # The rule is that the provider never sees two at once; repeat until the two requests really overlapped.
+    for attempt in range(8):
+        j1=job(connection_id=slow['id']);j2=job(connection_id=slow['id'])
+        with futures.ThreadPoolExecutor(2) as pool:
+            outcomes=list(pool.map(lambda j:ok(tool('dispatch_ai_job',{'job_id':j})),[j1,j2]))
+        assert max(slow_peak)==1,'provider concurrency exceeded'
+        if sum(x['job'] is not None for x in outcomes)==1: break
+    else: raise AssertionError(outcomes)
     # Missing usage stays conservatively reserved and can exhaust the configured budget.
     tight=conn('tight',model='unmetered',daily_token_limit=2200)
     tj1=job(connection_id=tight['id'],prompt='short',max_output_tokens=32)
