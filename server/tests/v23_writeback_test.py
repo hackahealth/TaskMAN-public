@@ -131,7 +131,7 @@ ok(T('write_file', {'project_id': pid, 'path': 'data/a.csv', 'content': 'a,b\n1,
 # ---- expired checkout → missed write-back, listed for the user
 co = ok(T('checkout_document', {'project_id': pid, 'target': 'description', 'intent': 'اصلاح توضیح', 'minutes': 5}, A))
 import subprocess
-subprocess.run(['sudo', 'mariadb', os.environ.get('DB', 'tm'), '-e', f"UPDATE edit_checkouts SET expires_at = 1 WHERE id = {co['checkout_id']}"], check=True)
+subprocess.run(['mysql', '-h', '127.0.0.1', '-utm', '-ptmpass', os.environ.get('TASKMAN_TEST_DB', 'tm'), '-e', f"UPDATE edit_checkouts SET expires_at = 1 WHERE id = {co['checkout_id']}"], check=True)
 lw = ok(T('list_writebacks', {'project_id': pid}))
 assert any(m['id'] == co['checkout_id'] for m in lw['missed']), lw
 assert ok(T('get_pending_work', {}))['counts']['missed_writebacks'] >= 1
