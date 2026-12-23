@@ -3476,4 +3476,5 @@ const l10nEn = <String, String>{
   "در فهرست مدارک": "In the MDL",
   "نیاز: {0}": "Needed: {0}",
   "پیشنهاد مبلغ و زمان": "Offer amount and time",
+  "{0} {1} × {2}": "{0} {1} × {2}",
 };
