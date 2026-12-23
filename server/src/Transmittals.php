@@ -30,6 +30,7 @@ final class Transmittals
         if (!$ids) {
             throw new HttpError(400, "give 'file_ids': the documents to send");
         }
+        $due = Util::time($in['reply_due'] ?? null);
         $pdo = Db::pdo();
         $in2 = implode(',', array_fill(0, count($ids), '?'));
         $st = $pdo->prepare("SELECT * FROM files WHERE user_id = ? AND project_id = ? AND deleted = 0 AND version_no > 0 AND id IN ($in2)");
@@ -75,6 +76,7 @@ final class Transmittals
                 $info['doc_status'] = self::STATUS_FOR[$purpose];
             }
             Documents::setInfo($a, $info);
+            DocRevisions::sent($a, $f, $purpose, $number, $due);
         }
         History::log($a, $pid, null, 'transmittal', "$number: " . count($files) . ' سند ' . self::PURPOSES[$purpose]);
         $out = ['transmittal_id' => $id, 'number' => $number, 'documents' => count($files),

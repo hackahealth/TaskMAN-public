@@ -110,11 +110,11 @@ final class PortalAdmin
         $st->execute([$a->userId]);
         $users = [];
         foreach ($st->fetchAll() as $u) {
-            $acc = $pdo->prepare('SELECT a.project_id, a.role, a.disciplines, p.name FROM portal_access a JOIN projects p ON p.id = a.project_id
+            $acc = $pdo->prepare('SELECT a.project_id, a.role, a.disciplines, a.sections, p.name FROM portal_access a JOIN projects p ON p.id = a.project_id
                                    WHERE a.portal_user_id = ? AND p.deleted = 0');
             $acc->execute([$u['id']]);
             $access = array_map(fn($r) => ['project_id' => $r['project_id'], 'project' => $r['name'], 'role' => $r['role'],
-                'role_label' => Portal::ROLES[$r['role']] ?? $r['role'], 'disciplines' => json_decode((string)$r['disciplines'], true) ?: null],
+                'role_label' => Portal::ROLES[$r['role']] ?? $r['role'], 'disciplines' => json_decode((string)$r['disciplines'], true) ?: null, 'sections' => PortalContracts::sections($r)],
                 $acc->fetchAll());
             if ($pid !== null && !array_filter($access, fn($x) => $x['project_id'] === $pid)) {
                 continue;
@@ -211,11 +211,14 @@ final class PortalAdmin
         }
         // Projects and roles.
         $acc = null;
+        $old = $pdo->prepare('SELECT project_id, sections FROM portal_access WHERE portal_user_id = ?');
+        $old->execute([$id]);
+        $old = $old->fetchAll(\PDO::FETCH_KEY_PAIR);
         if (isset($in['access']) && is_array($in['access'])) {
             $acc = $in['access'];
             $pdo->prepare('DELETE FROM portal_access WHERE portal_user_id = ?')->execute([$id]);
         } elseif (!empty($in['project_id'])) {
-            $acc = [['project_id' => $in['project_id'], 'role' => $in['role'] ?? 'viewer', 'disciplines' => $in['disciplines'] ?? null]];
+            $acc = [['project_id' => $in['project_id'], 'role' => $in['role'] ?? 'viewer', 'disciplines' => $in['disciplines'] ?? null] + array_intersect_key($in, ['sections' => 1])];
         }
         foreach ((array)$acc as $x) {
             $pid = Util::id((array)$x, 'project_id');
@@ -229,8 +232,9 @@ final class PortalAdmin
                 throw new HttpError(400, 'role must be viewer, reviewer or approver (or none)');
             }
             $disc = array_values(array_filter(array_map(fn($d) => mb_substr(trim((string)$d), 0, 64), (array)($x['disciplines'] ?? []))));
-            $pdo->prepare('REPLACE INTO portal_access (portal_user_id, project_id, role, disciplines, created_at) VALUES (?, ?, ?, ?, ?)')
-                ->execute([$id, $pid, $role, $disc ? json_encode($disc, JSON_UNESCAPED_UNICODE) : null, $now]);
+            $pdo->prepare('REPLACE INTO portal_access (portal_user_id, project_id, role, disciplines, sections, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([$id, $pid, $role, $disc ? json_encode($disc, JSON_UNESCAPED_UNICODE) : null,
+                    array_key_exists('sections', (array)$x) ? PortalContracts::clean($x['sections']) : ($old[$pid] ?? null), $now]);
         }
         History::log($a, null, null, 'portal_user', ($cur ? 'ویرایش' : 'تعریف') . ' کاربر درگاه: ' . ($f['email'] ?? $cur['email']));
         $out = ['ok' => true, 'portal_user_id' => $id];
@@ -367,6 +371,7 @@ final class PortalAdmin
                     ->execute([$rid, $a->userId, $pid, $fid, $ver, $rev, $tr['id'] ?? null, $tr['number'] ?? null, $tr['purpose'] ?? null,
                         Util::str($in, 'note', 2000), $now]);
             }
+            DocRevisions::published($a, ['version_no' => $ver, 'revision' => $rev] + $f, $tr);
             Documents::event($a, $f, 'portal_issue', null, 'Rev ' . ($rev ?? '—'), 'منتشر در درگاه کارفرما', $tr['number'] ?? null, $ver);
             $done[] = ['release_id' => $rid, 'file_id' => $fid, 'code' => $f['doc_code'], 'title' => $f['doc_title'], 'revision' => $rev,
                 'version' => $ver, 'discipline' => $f['discipline']];

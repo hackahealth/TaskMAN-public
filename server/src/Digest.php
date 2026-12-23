@@ -26,6 +26,8 @@ final class Digest
             $s->execute($args);
             return $s->fetchAll();
         };
+        $withContracts = in_array('contracts', Policy::permissions($a)['modules'], true);
+        $withFinance = $withContracts && in_array('finance', Policy::permissions($a)['modules'], true);
         foreach ($st->fetchAll() as $p) {
             if (!$a->canProject($p['id'])) {
                 continue;
@@ -55,6 +57,8 @@ final class Digest
                              AND needs_review = 1 LIMIT 20', $args);
             $conflicts = $q("SELECT id, title FROM tasks WHERE user_id = ? AND project_id = ? AND deleted = 0 AND status <> 'done'
                                AND ai_kind = 'conflict_alert' LIMIT 10", $args);
+            $contracts = $withContracts ? Contracts::deadlines($a, ['project_id' => $p['id'], 'days' => 3])['deadlines'] : [];
+            $dues = $withFinance ? Finance::dues($a, ['project_id' => $p['id'], 'days' => 3])['dues'] : [];
             $item = [
                 'project_id' => $p['id'], 'name' => $p['name'], 'code' => $p['code'],
                 'letters_due' => array_map(fn($r) => Util::withTime($r + ['overdue' => (int)$r['reply_due'] < $now]), $letters),
@@ -62,10 +66,10 @@ final class Digest
                 'tasks_due_soon' => array_map([Util::class, 'withTime'], $dueSoon), 'tasks_stuck' => array_map([Util::class, 'withTime'], $stuck),
                 'awaiting_review' => $review, 'commitments_due' => array_map([Util::class, 'withTime'], $commit),
                 'late_documents' => array_map([Util::class, 'withTime'], $late), 'documents_to_recheck' => $recheck,
-                'decision_conflicts' => $conflicts,
+                'decision_conflicts' => $conflicts, 'contract_deadlines' => array_slice($contracts, 0, 20), 'finance_dues' => array_slice($dues, 0, 20),
             ];
             $count = count($letters) + count($overdue) + count($dueSoon) + count($stuck) + count($review) + count($commit)
-                + count($late) + count($recheck) + count($conflicts);
+                + count($late) + count($recheck) + count($conflicts) + count($contracts) + count($dues);
             if ($count > 0 || $comments > 0) {
                 $item['attention'] = $count;
                 $projects[] = $item;
@@ -121,6 +125,14 @@ final class Digest
             }
             foreach (array_slice($p['commitments_due'], 0, 5) as $c) {
                 $lines[] = ($c['owed_by'] === 'us' ? '🤝 تعهد ما: ' : '🕓 تعهد طرف مقابل: ') . mb_substr($c['text'], 0, 90)
+                    . ' (' . $fa($day($c['due_at'])) . ')';
+            }
+            foreach (array_slice($p['contract_deadlines'] ?? [], 0, 5) as $c) {
+                $lines[] = ($c['overdue'] ? '⛔ سررسید گذشتهٔ قرارداد ' : '📑 سررسید قرارداد ') . $c['number'] . ': ' . mb_substr($c['title'], 0, 90)
+                    . ' (' . $fa($day($c['due_at'])) . ')';
+            }
+            foreach (array_slice($p['finance_dues'] ?? [], 0, 5) as $c) {
+                $lines[] = ($c['type'] === 'cheque' ? '🏦 سررسید چک ' : '💰 مهلت فاکتور ') . $c['number'] . ($c['client_name'] ? ' – ' . $c['client_name'] : '') . ': ' . $fa(number_format((float)$c['amount']))
                     . ' (' . $fa($day($c['due_at'])) . ')';
             }
             if ($p['awaiting_review']) {

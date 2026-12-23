@@ -74,6 +74,15 @@
 | ویس به پرسش/حافظه/تسک و پاسخ کوتاه | انجام شد (ربات و `voice_command`) |
 | راهنمای واحد مدل‌ها | انجام شد (`integrations/common/core.md`، `/api/guide.md`) |
 
+## نسخهٔ ۳ (در حال ساخت)
+
+| مورد | وضعیت |
+|---|---|
+| قراردادها، تعهدات و سررسیدها | انجام شد (`save_contract`، `list_contract_deadlines` و صفحهٔ قراردادها) |
+| دفتر ویرایش اسناد، شماره‌گذاری کارفرما، ورود MDR از Excel، CBS و کارکرد | انجام شد (`get_document_revisions`، `import_document_list`، `get_contract_pricing` و صفحه‌های MDL و قرارداد) |
+| صورت‌وضعیت، فاکتور، دریافت و چک، تراز مشتری | انجام شد (`get_contract_account`، `list_finance_dues` و صفحهٔ مالی) |
+| قرارداد و مالی در درگاه، تأیید صورت‌وضعیت، درخواست سند (DRQ) | انجام شد (`portal_save_user` با `sections`، `list_document_requests`؛ [نقشهٔ نسخهٔ ۳](roadmap/v3-plan.md)) |
+
 ## باقی‌مانده
 
 - پخش پاسخ به‌صورت صدا (فعلاً پاسخ متنی کوتاه و قابل خواندن است).

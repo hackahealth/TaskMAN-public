@@ -356,6 +356,22 @@ final class Portal
                     Http::json(PortalView::transmittals(PortalAuth::user(), strtolower($m[1])));
                 case $method === 'GET' && preg_match("#^/projects/$uuid/sheets$#", $p, $m) === 1:
                     Http::json(PortalView::sheets(PortalAuth::user(), strtolower($m[1])));
+                case $method === 'GET' && preg_match("#^/projects/$uuid/contracts$#", $p, $m) === 1:
+                    Http::json(PortalContracts::overview(PortalAuth::user(), strtolower($m[1])));
+                case $method === 'GET' && preg_match("#^/statements/$uuid$#", $p, $m) === 1:
+                    Http::json(PortalContracts::statement(PortalAuth::user(), strtolower($m[1])));
+                case $method === 'POST' && preg_match("#^/statements/$uuid/answer$#", $p, $m) === 1:
+                    Http::json(PortalContracts::answerStatement(PortalAuth::user(), strtolower($m[1]), Http::body()));
+                case $method === 'POST' && preg_match("#^/(statements|invoices)/$uuid/link$#", $p, $m) === 1:
+                    Http::json(PortalContracts::link(PortalAuth::user(), $m[1], strtolower($m[2])));
+                case $method === 'GET' && preg_match("#^/(statements|invoices)/$uuid/print$#", $p, $m) === 1:
+                    PortalContracts::printed($m[1], strtolower($m[2]));
+                case $method === 'GET' && preg_match("#^/projects/$uuid/requests$#", $p, $m) === 1:
+                    Http::json(PortalContracts::requests(PortalAuth::user(), strtolower($m[1])));
+                case $method === 'POST' && preg_match("#^/projects/$uuid/requests$#", $p, $m) === 1:
+                    Http::json(PortalContracts::newRequest(PortalAuth::user(), strtolower($m[1]), Http::body()));
+                case $method === 'POST' && preg_match("#^/requests/$uuid/answer$#", $p, $m) === 1:
+                    Http::json(PortalContracts::answerRequest(PortalAuth::user(), strtolower($m[1]), Http::body()));
                 case $method === 'GET' && preg_match("#^/projects/$uuid/logo$#", $p, $m) === 1:
                     PortalView::logo(strtolower($m[1]), (string)($_GET['k'] ?? ''));
                 case $method === 'GET' && preg_match("#^/transmittals/$uuid$#", $p, $m) === 1:
@@ -395,6 +411,8 @@ final class Portal
             401 => 'لطفاً دوباره وارد شوید.',
             403 => 'به این بخش دسترسی ندارید.',
             404 => 'پیدا نشد.',
+            409 => 'وضعیت تغییر کرده است؛ صفحه را تازه کنید.',
+            422 => 'مقدار واردشده درست نیست.',
             413 => 'فایل بزرگ‌تر از حد مجاز است.',
             415 => 'این نوع فایل پذیرفته نمی‌شود.',
             429 => 'تلاش‌های زیاد؛ چند دقیقه بعد دوباره امتحان کنید.',

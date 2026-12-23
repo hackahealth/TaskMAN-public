@@ -9,6 +9,7 @@ import '../models.dart';
 import '../save_file.dart';
 import 'admin_pages.dart';
 import 'common.dart';
+import 'contracts_page.dart' show ContractDateField, contractDayText;
 import 'files_tab.dart';
 import 'task_page.dart';
 import '../l10n.dart';
@@ -599,6 +600,7 @@ Future<void> createTransmittal(BuildContext context, Project p, List<Map<String,
   var purpose = 'for_review';
   var setStatus = true;
   var portal = false;
+  int? due;
   final to = TextEditingController(text: p.clientName);
   final subject = TextEditingController();
   final note = TextEditingController();
@@ -620,6 +622,7 @@ Future<void> createTransmittal(BuildContext context, Project p, List<Map<String,
               TextField(controller: to, decoration: InputDecoration(labelText: 'گیرنده'.tr)),
               TextField(controller: subject, decoration: InputDecoration(labelText: 'موضوع'.tr)),
               TextField(controller: note, maxLines: 3, minLines: 1, decoration: InputDecoration(labelText: 'توضیح'.tr)),
+              ContractDateField(label: 'مهلت پاسخ'.tr, value: due, onChanged: (v) => set(() => due = v)),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: setStatus,
@@ -657,6 +660,7 @@ Future<void> createTransmittal(BuildContext context, Project p, List<Map<String,
       if (subject.text.trim().isNotEmpty) 'subject': subject.text.trim(),
       if (note.text.trim().isNotEmpty) 'note': note.text.trim(),
       'set_status': setStatus,
+      if (due != null) 'reply_due': contractDayText(due),
       if (portal) 'portal': true,
     });
     if (!context.mounted) return;

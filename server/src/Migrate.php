@@ -10,7 +10,7 @@ namespace TaskMan;
  */
 final class Migrate
 {
-    private const VERSION = 18;
+    private const VERSION = 22;
 
     public static function run(): void
     {
@@ -223,6 +223,21 @@ final class Migrate
             }
             if ($v < 18) {
                 WriteBack::migrate(); // 2.3: edit checkouts, write quarantine, description versions
+            }
+            if ($v < 19) {
+                foreach (Contracts::tables() as $sql) { // 3.0: contracts and their obligations
+                    $pdo->exec($sql);
+                }
+            }
+            if ($v < 20) {
+                ContractPricing::migrate(); // 3.0: priced items, CBS and hours of contracts
+                DocRevisions::migrate(); // 3.0: revision register, filled from transmittals and portal answers
+            }
+            if ($v < 21) {
+                Finance::migrate(); // 3.0: statements, invoices, receipts and cheques
+            }
+            if ($v < 22) {
+                DocRequests::migrate(); // 3.0: document requests, contract and finance sections of the client portal
             }
             $pdo->prepare("REPLACE INTO meta (k, v) VALUES ('schema_version', ?)")->execute([(string)self::VERSION]);
         } finally {

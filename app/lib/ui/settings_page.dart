@@ -8,6 +8,7 @@ import '../capture.dart';
 import '../update.dart';
 import 'admin_pages.dart';
 import '../settings.dart';
+import '../store.dart';
 import '../sync.dart';
 import 'call_notes_page.dart';
 import 'common.dart';
@@ -21,6 +22,8 @@ import 'portal_page.dart';
 import 'storage_places_page.dart';
 import 'storage_page.dart';
 import '../l10n.dart';
+import 'contracts_page.dart';
+import 'finance_pages.dart';
 import 'v22_pages.dart';
 import 'server_update_page.dart';
 
@@ -148,6 +151,28 @@ class _SettingsPageState extends State<SettingsPage> {
                   context.read<Api>(),
                   manual: true,
                 ),
+              ),
+            if (context.read<AppState>().moduleAllowed('contracts'))
+              ListTile(
+                leading: const Icon(Icons.handshake_outlined),
+                title: Text('قراردادها'.tr),
+                subtitle: Text('قراردادها و سررسیدهای همهٔ پروژه‌ها'.tr),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ContractsPage(canEdit: context.read<AppState>().canEditProject))),
+              ),
+            if (context.read<AppState>().moduleAllowed('contracts') && context.read<AppState>().moduleAllowed('finance'))
+              ListTile(
+                leading: const Icon(Icons.payments_outlined),
+                title: Text('مالی'.tr),
+                subtitle: Text('تراز مشتریان، سررسیدها، فاکتورها و چک‌ها'.tr),
+                onTap: () {
+                  final state = context.read<AppState>();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => FinancePage(canEdit: state.canEditProject, projects: {for (final p in state.projects) if (state.canEditProject(p.id)) p.id: p.name}),
+                    ),
+                  );
+                },
               ),
             ListTile(
               leading: const Icon(Icons.business),

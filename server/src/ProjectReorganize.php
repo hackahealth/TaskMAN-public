@@ -17,7 +17,7 @@ final class ProjectReorganize
     public const ACTIONS = ['to_workspace', 'dedupe', 'set_identity', 'attach_part', 'merge_revision', 'move'];
     private const PAGE = 200;
     /** Tables whose rows point at (file_id, version_no) and are renumbered with a merge. */
-    private const VERSION_TABLES = ['file_versions', 'file_text', 'knowledge_chunks', 'doc_events'];
+    private const VERSION_TABLES = ['file_versions', 'file_text', 'knowledge_chunks', 'doc_events', 'doc_revisions'];
     /** Category of a document from its type letters (only used when the file has no useful category yet). */
     private const TYPE_CATEGORY = ['drawing' => 'drawing', 'calculation' => 'calculation', 'datasheet' => 'datasheet', 'report' => 'report',
         'specification' => 'document', 'list' => 'document', 'typical' => 'drawing', 'mto' => 'document', 'procedure' => 'document', 'letter' => 'letter'];

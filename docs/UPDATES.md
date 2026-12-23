@@ -47,7 +47,7 @@ The first three programs only update over https, from the server they are config
 updater: install them once more from `/api/integrations`.
 
 ## Publishing a release (maintainer)
-1. Set the same version in `app/pubspec.yaml` and `server/src/Guide.php` (`SERVER_VERSION`), e.g. `2.4.0+18`.
+1. Set the same version in `app/pubspec.yaml` and `server/src/Guide.php` (`SERVER_VERSION`), e.g. `3.0.0+19`.
 2. Write `docs/releases/<version>.md` (features and fixes; admins read it before updating).
 3. Run `tools/publish.sh`. It copies the committed source to the public repository without the signing key and pushes the tag
    `v<version>` there; GitHub Actions of the public repository (free for public repositories) tests, builds and publishes

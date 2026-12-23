@@ -16,7 +16,7 @@ final class DocSync
     private const EVENTS = ['issued', 'issue_requested', 'issue_rejected', 'status', 'revision', 'transmittal', 'portal_issue',
         'linked', 'code', 'new_version', 'info', 'generated', 'promoted'];
     private const STATUS_FA = ['draft' => 'پیش‌نویس', 'for_review' => 'برای بررسی', 'ifr' => 'برای بررسی', 'ifa' => 'برای تأیید',
-        'ifc' => 'برای ساخت', 'issued' => 'صادرشده', 'approved' => 'تأییدشده', 'rejected' => 'ردشده', 'superseded' => 'منسوخ'];
+        'ifc' => 'برای ساخت', 'issued' => 'صادرشده', 'approved' => 'تأییدشده', 'rejected' => 'ردشده', 'superseded' => 'منسوخ', 'void' => 'باطل'];
 
     public static function onEvent(Actor $a, array $f, string $event, ?string $transmittal, ?int $version): void
     {

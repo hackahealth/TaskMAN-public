@@ -18,7 +18,7 @@ final class PortalView
     }
 
 
-    private static function sign(string $what, int $exp): string
+    public static function sign(string $what, int $exp): string
     {
         return substr(hash_hmac('sha256', $what . '|' . $exp, Migrate::secret()), 0, 40);
     }
@@ -86,7 +86,7 @@ final class PortalView
         return [
             'id' => $acc['id'], 'name' => $acc['name'], 'code' => $acc['code'], 'client' => $acc['client_name'],
             'role' => $acc['role'], 'role_label' => Portal::ROLES[$acc['role']] ?? $acc['role'], 'can_comment' => self::canComment($acc),
-            'brand' => self::brand($acc),
+            'sections' => PortalContracts::sections($acc), 'brand' => self::brand($acc),
             'review_codes' => array_map(fn($c) => ['code' => $c['code'], 'label' => $c['label']], $cfg['review_codes']),
             'labels' => Signers::labels($uid), 'stages' => Portal::STAGES,
             'counts' => ['documents' => count($docs), 'issued' => count(array_filter($docs, fn($d) => isset($rel[$d['id']]))),
@@ -385,7 +385,7 @@ final class PortalView
     }
 
     /** The portal user of a signed link (u, e, s), still active and with access. */
-    private static function signedUser(string $what): array
+    public static function signedUser(string $what): array
     {
         $uid = (int)($_GET['u'] ?? 0);
         $exp = (int)($_GET['e'] ?? 0);
@@ -606,6 +606,9 @@ final class PortalView
             $info['doc_status'] = $status;
         }
         Documents::setInfo($actor, $info);
+        if ($code) {
+            DocRevisions::fromPortal($uid, $pid, $fid, $rel, $code, $note, $att['id'], $who);
+        }
         $name = $f['doc_code'] ?: ($f['doc_title'] ?: $f['path']);
         Ai::spawnTask($actor, $pid, 'client_comments', "پاسخ به کامنت‌شیت: $name Rev " . ($rel['revision'] ?? '—'),
             "از درگاه کارفرما/مشاور برای سند «{$name}» ریویژن " . ($rel['revision'] ?? '—') . " کامنت‌شیت رسیده است: $who"

@@ -7,7 +7,7 @@ namespace TaskMan;
 /** Portable project archives: JSON + checksummed bytes; restore always creates a separate project. */
 final class ProjectBackup
 {
-    private const DIRECT = ['projects','tasks','contacts','history','memories','files','agent_jobs','brief_versions','transmittals','commitments','ai_usage','file_text','doc_events','agent_runs','workspace_events','project_members','doc_signers','doc_issues','comment_replies','doc_generations','knowledge_edges','memory_annotations','knowledge_versions','proposals','proposal_versions','ai_engine_jobs','numbered_documents'];
+    private const DIRECT = ['projects','tasks','contacts','history','memories','files','agent_jobs','brief_versions','transmittals','commitments','ai_usage','file_text','doc_events','agent_runs','workspace_events','project_members','doc_signers','doc_issues','comment_replies','doc_generations','knowledge_edges','memory_annotations','knowledge_versions','proposals','proposal_versions','contracts','contract_versions','contract_obligations','contract_items','contract_hours','contract_statements','invoices','receipts','doc_requests','doc_revisions','ai_engine_jobs','numbered_documents'];
     private const CHILD = ['file_versions' => 'file_id','file_comments' => 'file_id','memory_versions' => 'memory_id','run_events' => 'run_id','doc_links' => 'file_id','ai_engine_attempts'=>'job_id'];
     private static function rows(string $table, string $where, array $args): array
     {
@@ -92,7 +92,7 @@ final class ProjectBackup
                 $q = Db::pdo()->prepare('SELECT k, v FROM settings WHERE user_id = ? AND (k = ? OR k LIKE ? OR k = ?)');
                 $q->execute([$a->userId, 'standards:'.$pid, 'standard:'.$pid.':%', 'letterseq:'.$pid]);
                 $data['project_settings'] = $q->fetchAll();
-                foreach (['filemeta:'.$pid,'workflow_v2:'.$pid] as $key) {
+                foreach (['filemeta:'.$pid,'workflow_v2:'.$pid,'docrules:'.$pid,'client_codes:'.$pid] as $key) {
                     $q=Db::pdo()->prepare('SELECT k,v FROM settings WHERE user_id=? AND k=?');
                     $q->execute([$a->userId,$key]);array_push($data['project_settings'],...$q->fetchAll());
                 }
@@ -271,6 +271,16 @@ final class ProjectBackup
                             // The associated project is not part of this single-project archive.
                             $row['converted_project_id']=null;
                         }
+                        if ($table === 'contracts') {
+                            $row['number']=mb_substr($original['number'],0,53).'-R-'.substr($row['id'],0,8);
+                            if ($row['proposal_id'] === $original['proposal_id']) $row['proposal_id']=null; // proposal of another project
+                            if (!$sameOwner) $row['company_id']=null;
+                        }
+                        if ($table === 'invoices' || $table === 'receipts') {
+                            // numbers are unique in the workspace, and the original papers may still be there
+                            if ($original['number'] !== null) $row['number']=mb_substr($original['number'],0,53).'-R-'.substr($row['id'],0,8);
+                            if (!$sameOwner) $row['company_id']=null;
+                        }
                         if ($table === 'proposal_versions') {
                             $snapshot=json_decode($row['snapshot'],true);
                             if (is_array($snapshot)) {
@@ -342,7 +352,7 @@ final class ProjectBackup
                 foreach ($data['project_settings'] ?? [] as $row) {
                     $k = (string)($row['k'] ?? '');
                     // only this project's own standard keys; anything else in a (possibly edited) archive is ignored
-                    $own = preg_match('/^(standards:|letterseq:|standard:)'.preg_quote($oldPid, '/').'(:\d{1,9})?$/D', $k)
+                    $own = preg_match('/^(standards:|letterseq:|standard:|docrules:|client_codes:)'.preg_quote($oldPid, '/').'(:\d{1,9})?$/D', $k)
                         || in_array($k,['filemeta:'.$oldPid,'workflow_v2:'.$oldPid],true)
                         || (preg_match('/^docqa:([0-9a-f-]{36}):\d+$/D',$k,$qm) && in_array($qm[1],array_column($data['files']??[],'id'),true))
                         || (str_starts_with($k,'docqah:') && in_array(json_decode((string)($row['v']??''),true)['file_id']??'',array_column($data['files']??[],'id'),true))

@@ -229,6 +229,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 [
                   'tasks',
                   'documents',
+                  'contracts',
+                  'finance',
                   'memories',
                   'contacts',
                   'reports',

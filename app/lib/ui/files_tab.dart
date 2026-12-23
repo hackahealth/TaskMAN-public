@@ -11,6 +11,8 @@ import '../models.dart';
 import '../save_file.dart';
 import '../sync.dart';
 import 'common.dart';
+import 'contracts_page.dart' show contractDay;
+import 'doc_register_page.dart';
 import 'upgrade16_pages.dart';
 import 'document_qa_page.dart';
 import '../store.dart';
@@ -2032,7 +2034,7 @@ Future<bool> editFileInfo(BuildContext context, Map<String, dynamic> f) async {
                     dateField(
                       ctx,
                       'تاریخ برنامه‌ای ارسال (MDL)'.tr,
-                      plannedAt,
+                      contractDay(plannedAt),
                       (v) => set(() => plannedAt = v),
                     ),
                     TextField(
@@ -2155,7 +2157,7 @@ Future<void> showDocumentDetail(BuildContext context, String fileId) async {
               docStatuses[f['doc_status']] ?? f['doc_status'] as String?,
             ),
           if (!isLetter && f['planned_at'] != null)
-            ('برنامهٔ ارسال'.tr, jDate(_i(f['planned_at']))),
+            ('برنامهٔ ارسال'.tr, jDate(contractDay(f['planned_at']))),
           if (isLetter)
             (
               'نوع'.tr,
@@ -2486,6 +2488,15 @@ Future<void> showDocumentDetail(BuildContext context, String fileId) async {
                 if (await editDocumentSigners(ctx, fileId)) await reload();
               },
               child: Text('امضاکنندگان'.tr),
+            ),
+            TextButton(
+              onPressed: () async {
+                final pid = '${f['project_id']}';
+                final edit = ctx.read<AppState>().canEditProject(pid);
+                await Navigator.push(ctx, MaterialPageRoute<void>(builder: (_) => DocRegisterPage(projectId: pid, fileId: fileId, canEdit: edit)));
+                if (ctx.mounted) await reload();
+              },
+              child: Text('دفتر ویرایش‌ها'.tr),
             ),
             Builder(
               builder: (_) {

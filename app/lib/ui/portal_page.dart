@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../models.dart';
 import 'common.dart';
+import 'doc_requests_tab.dart';
 import 'files_tab.dart' show getMdlAll;
 import '../l10n.dart';
 
@@ -16,6 +17,7 @@ Map<String, String> get _effects => {
   'rejected': 'رد'.tr,
   'info': 'جهت اطلاع / بدون نظر'.tr,
 };
+Map<String, String> get _sections => {'contract': 'دیدن قرارداد و تعهدات'.tr, 'finance': 'دیدن مالی'.tr, 'approve': 'تأیید صورت‌وضعیت'.tr, 'requests': 'درخواست سند'.tr};
 Map<String, String> get _roles => {'viewer': 'بیننده (فقط دانلود)'.tr, 'reviewer': 'بازبین (کامنت و کد)'.tr, 'approver': 'تأییدکننده (کامنت و کد)'.tr};
 Map<String, String> get _orgKinds => {'client': 'کارفرما'.tr, 'consultant': 'مشاور'.tr, 'other': 'سایر'.tr};
 Map<String, String> get _replyStatus => {'accepted': 'پذیرفته شد'.tr, 'explained': 'توضیح'.tr, 'not_accepted': 'پذیرفته نشد'.tr};
@@ -67,7 +69,7 @@ class _ClientPortalPageState extends State<ClientPortalPage> {
   Widget build(BuildContext context) {
     final w = _i(d?['waiting']) ?? 0;
     return DefaultTabController(
-      length: 5,
+      length: 6,
       initialIndex: widget.tab,
       child: Scaffold(
         appBar: AppBar(
@@ -78,6 +80,7 @@ class _ClientPortalPageState extends State<ClientPortalPage> {
             Tab(text: 'افراد'.tr),
             Tab(text: 'مدارک منتشرشده'.tr),
             Tab(text: w > 0 ? 'کامنت‌شیت‌ها ({0})'.trArgs([faDigits(w)]) : 'کامنت‌شیت‌ها'.tr),
+            Tab(text: 'درخواست‌های سند'.tr),
             Tab(text: 'دانلودها'.tr),
           ]),
         ),
@@ -90,6 +93,7 @@ class _ClientPortalPageState extends State<ClientPortalPage> {
                     _PeopleTab(p: widget.p, d: d!, reload: _load),
                     _IssuedTab(p: widget.p, d: d!, reload: _load),
                     _SheetsTab(p: widget.p, d: d!, reload: _load),
+                    DocRequestsTab(projectId: widget.p.id),
                     _LogTab(d: d!),
                   ]),
       ),
@@ -307,6 +311,7 @@ class _PeopleTab extends StatelessWidget {
                     subtitle: Text([
                       if (u['organization'] != null) '${u['organization']} (${_orgKinds[u['org_kind']] ?? ''})',
                       _roles[acc?['role']] ?? '',
+                      ...((acc?['sections'] ?? []) as List).map((s) => _sections[s] ?? ''),
                       if (disc.isNotEmpty) 'فقط: {0}'.trArgs([disc]),
                       '${u['email']}',
                       u['last_login_at'] != null ? 'آخرین ورود {0}'.trArgs([relTime(_i(u['last_login_at']))]) : 'هنوز وارد نشده'.tr,
@@ -335,6 +340,7 @@ Future<bool> editPortalUser(BuildContext context, Project p, Map<String, dynamic
   final pass = TextEditingController();
   var kind = (u?['org_kind'] ?? 'client') as String;
   var role = (acc?['role'] ?? 'approver') as String;
+  final sections = {...((acc?['sections'] ?? []) as List).cast<String>()};
   var invite = u == null;
   var disabled = u?['disabled'] == true;
   final action = await showDialog<String>(
@@ -366,6 +372,21 @@ Future<bool> editPortalUser(BuildContext context, Project p, Map<String, dynamic
                 decoration: InputDecoration(labelText: 'نقش در «{0}»'.trArgs([p.name])),
                 items: [for (final e in _roles.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
                 onChanged: (v) => set(() => role = v ?? role),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Wrap(spacing: 8, runSpacing: 4, children: [
+                    for (final e in _sections.entries)
+                      FilterChip(
+                        label: Text(e.value),
+                        // approving a statement includes seeing the money
+                        selected: sections.contains(e.key) || (e.key == 'finance' && sections.contains('approve')),
+                        onSelected: (v) => set(() => v ? sections.add(e.key) : sections.removeAll([e.key, if (e.key == 'finance') 'approve'])),
+                      ),
+                  ]),
+                ),
               ),
               TextField(controller: disc, decoration: InputDecoration(labelText: 'فقط این دیسیپلین‌ها (خالی = همه)'.tr, hintText: 'EL, CV')),
               TextField(
@@ -414,6 +435,7 @@ Future<bool> editPortalUser(BuildContext context, Project p, Map<String, dynamic
         'org_kind': kind,
         'project_id': p.id,
         'role': action == 'remove' ? 'none' : role,
+        'sections': sections.toList(),
         'disciplines': disc.text.split(RegExp(r'[,،\s]+')).where((x) => x.trim().isNotEmpty).toList(),
         if (pass.text.isNotEmpty) 'password': pass.text,
         if (u != null) 'disabled': disabled,
@@ -721,7 +743,7 @@ class _SheetPageState extends State<_SheetPage> {
 class _LogTab extends StatelessWidget {
   const _LogTab({required this.d});
   final Map<String, dynamic> d;
-  static final _actions = {'login': 'ورود'.tr, 'download': 'دانلود'.tr, 'sheet': 'کامنت‌شیت'.tr};
+  static final _actions = {'login': 'ورود'.tr, 'download': 'دانلود'.tr, 'sheet': 'کامنت‌شیت'.tr, 'statement': 'صورت‌وضعیت'.tr, 'request': 'درخواست سند'.tr};
 
   @override
   Widget build(BuildContext context) {
@@ -731,7 +753,7 @@ class _LogTab extends StatelessWidget {
       for (final l in log)
         ListTile(
           dense: true,
-          leading: Icon(l['action'] == 'download' ? Icons.download_outlined : l['action'] == 'sheet' ? Icons.rate_review_outlined : Icons.login),
+          leading: Icon(l['action'] == 'download' ? Icons.download_outlined : l['action'] == 'login' ? Icons.login : Icons.rate_review_outlined),
           title: Text('${l['who']} — ${_actions[l['action']] ?? l['action']}${l['code'] != null ? ' ${l['code']}' : ''}'),
           subtitle: Text('${jDate(_i(l['created_at']), time: true)} · ${l['detail'] ?? ''} · ${l['ip'] ?? ''}'),
         ),

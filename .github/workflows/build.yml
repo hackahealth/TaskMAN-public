@@ -121,6 +121,14 @@ jobs:
           grep -q "AI NATIVE ADAPTERS OK" ai_native.txt
           B=http://127.0.0.1:8080 python3 tests/v23_writeback_test.py | tee v23_writeback.txt
           grep -q "v23 write-back: OK" v23_writeback.txt
+          B=http://127.0.0.1:8080 python3 tests/v30_contracts_test.py | tee v30_contracts.txt
+          grep -q "V30 CONTRACTS OK" v30_contracts.txt
+          B=http://127.0.0.1:8080 python3 tests/v30_documents_test.py | tee v30_documents.txt
+          grep -q "PASS v30 documents" v30_documents.txt
+          B=http://127.0.0.1:8080 python3 tests/v30_finance_test.py | tee v30_finance.txt
+          grep -q "PASS v30 finance" v30_finance.txt
+          B=http://127.0.0.1:8080 python3 tests/v30_portal_test.py | tee v30_portal.txt
+          grep -q "PASS v30 portal" v30_portal.txt
           python3 tests/server_update_test.py | tee server_update.txt
           grep -q "SERVER UPDATE OK" server_update.txt
           B=http://127.0.0.1:8080 python3 tests/client_update_test.py | tee client_update.txt

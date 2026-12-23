@@ -238,7 +238,7 @@ final class PortalAuth
     /** The user's access to a project (role, disciplines) or 403/404. */
     public static function access(array $pu, string $pid): array
     {
-        $st = Db::pdo()->prepare('SELECT a.role, a.disciplines, p.* FROM portal_access a JOIN projects p ON p.id = a.project_id
+        $st = Db::pdo()->prepare('SELECT a.role, a.disciplines, a.sections, p.* FROM portal_access a JOIN projects p ON p.id = a.project_id
                                    WHERE a.portal_user_id = ? AND a.project_id = ? AND p.user_id = ? AND p.deleted = 0');
         $st->execute([$pu['id'], $pid, $pu['user_id']]);
         $r = $st->fetch();

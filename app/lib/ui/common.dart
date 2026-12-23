@@ -252,6 +252,7 @@ Map<String, String> get docStatuses => {
   'approved': 'تأیید‌شده'.tr,
   'rejected': 'رد‌شده'.tr,
   'superseded': 'جایگزین‌شده'.tr,
+  'void': 'باطل'.tr,
 };
 
 Map<String, String> get letterDirections => {'in': 'وارده'.tr, 'out': 'صادره'.tr, 'internal': 'داخلی'.tr};

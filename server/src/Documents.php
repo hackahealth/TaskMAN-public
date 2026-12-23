@@ -27,7 +27,7 @@ final class Documents
     public const UNCATEGORIZED_SQL = "(f.category = 'other' AND NOT EXISTS (SELECT 1 FROM doc_events ce
                                         WHERE ce.file_id = f.id AND ce.event = 'category'))";
 
-    public const STATUSES = ['planned', 'draft', 'issued', 'for_review', 'commented', 'approved', 'rejected', 'superseded'];
+    public const STATUSES = ['planned', 'draft', 'issued', 'for_review', 'commented', 'approved', 'rejected', 'superseded', 'void'];
     public const DIRECTIONS = ['in', 'out', 'internal'];
     public const LETTER_STATES = ['open', 'closed'];
 
@@ -626,6 +626,7 @@ final class Documents
         $parts = self::partsOf($a->userId, array_column($page, 'id'));
         $tokens = $compact ? [] : Usage::perFile($a->userId, array_column($page, 'id'));
         $signers = $compact ? [] : Signers::namesForProject($a->userId, $p['id'], $page);
+        $issues = $compact ? [] : DocRevisions::latest(array_column($page, 'id'));
         $docs = [];
         foreach ($page as $r) {
             $own = $parts[$r['id']] ?? [];
@@ -653,6 +654,8 @@ final class Documents
             $r['sheets'] = $sheets;
             $r['tokens'] = $tokens[$r['id']] ?? 0;
             $r['signers'] = $signers[$r['id']] ?? null;
+            $i = $issues[$r['id']] ?? null;
+            $r['last_issue'] = $i ? array_intersect_key($i, array_flip(['revision', 'purpose', 'purpose_label', 'review_code', 'review_effect', 'reply_due', 'waiting', 'reply_overdue'])) : null;
             $r['needs_review'] = (bool)(int)($r['needs_review'] ?? 0);
             $docs[] = $r;
         }

@@ -54,6 +54,8 @@ final class DocRules
             'enforce_paths' => true,
             // project-number-...-<discipline letter>-<type letters>-<number>, e.g. 1008-137-22-E-DR-006
             'code_regex' => '(?<code>[A-Z0-9]{2,}(?:-[A-Z0-9]{1,6}){1,4}-(?<disc>[A-Z])-(?<type>[A-Z]{2})-(?<num>\d{2,4}))',
+            // tokens of DocNumbers; the result has to match code_regex
+            'code_pattern' => '{PRJ}-{JYY}-{DISC}-{TYP}-{SEQ}',
             'disciplines' => array_map(fn ($d) => $d[0], self::DISCIPLINES),
             'types' => array_map(fn ($t) => $t[0], self::TYPES),
         ];
@@ -100,6 +102,7 @@ final class DocRules
             if (!in_array($in['lang'], ['fa', 'en'], true)) throw new HttpError(422, 'lang must be fa or en');
             $cur['lang'] = $in['lang'];
         }
+        if (array_key_exists('code_pattern', $in)) $cur['code_pattern'] = DocNumbers::checkPattern((string)$in['code_pattern']);
         if (array_key_exists('enforce_paths', $in)) $cur['enforce_paths'] = (bool)$in['enforce_paths'];
         foreach (['disciplines' => self::DISCIPLINES, 'types' => self::TYPES] as $k => $known) {
             if (isset($in[$k])) {
@@ -237,6 +240,7 @@ final class DocRules
                  'letters_path' => $s('string', 'Letters folder, {direction} = in/out'), 'inputs_path' => $s('string', 'Client inputs folder'),
                  'management_path' => $s('string', 'Management folder'), 'workspace' => $s('string', 'AI workspace folder'),
                  'lang' => $s('string', 'Folder-name language', ['enum' => ['fa', 'en']]), 'enforce_paths' => $s('boolean', 'Server moves official documents to their template path'),
+                 'code_pattern' => $s('string', 'Pattern of next_document_code: {PRJ} {DISC} {TYP} {JYY} {JMM} {YY} {MM} {SEQ}'),
                  'code_regex' => $s('string', 'Regex with named groups code, disc, type'), 'disciplines' => $s('object', 'discipline key => code letter'),
                  'types' => $s('object', 'type key => code letters')], ['project_id'], false, 'save'),
         ];

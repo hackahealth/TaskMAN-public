@@ -5,7 +5,10 @@ import 'package:provider/provider.dart';
 import '../api.dart';
 import '../models.dart';
 import '../save_file.dart';
+import '../store.dart';
 import 'common.dart';
+import 'contracts_page.dart' show contractDay;
+import 'doc_register_page.dart';
 import 'files_tab.dart';
 import 'insights.dart';
 import '../l10n.dart';
@@ -104,6 +107,20 @@ class _MdlTabState extends State<MdlTab> {
                   selected.clear();
                 }),
               ),
+            if (!mdr && context.read<AppState>().canEditProject(widget.p.id))
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert),
+                tooltip: 'بیشتر'.tr,
+                onSelected: (v) async {
+                  final manager = context.read<AppState>().canManageProject(widget.p.id);
+                  v == 'import' ? await DocListImportPage.pick(context, widget.p.id) : await clientNumbering(context, widget.p.id, manager: manager);
+                  if (mounted) _reload();
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'import', child: Text('ورود فهرست مدارک از Excel'.tr)),
+                  PopupMenuItem(value: 'client', child: Text('شماره‌گذاری اسناد کارفرما'.tr)),
+                ],
+              ),
             if (selecting && selected.isNotEmpty)
               FilledButton.icon(
                 icon: const Icon(Icons.outbox),
@@ -180,6 +197,7 @@ class _MdlTabState extends State<MdlTab> {
             DataColumn(label: Text('دیسیپلین'.tr)),
             DataColumn(label: Text('Rev')),
             DataColumn(label: Text('وضعیت'.tr)),
+            DataColumn(label: Text('پاسخ کارفرما'.tr)),
             DataColumn(label: Text('نسخه'.tr), numeric: true),
             DataColumn(label: Text('برنامه'.tr)),
             DataColumn(label: Text('اولین ارسال'.tr)),
@@ -226,8 +244,9 @@ class _MdlTabState extends State<MdlTab> {
                   DataCell(Text(x['discipline'] ?? '')),
                   DataCell(Text(x['revision'] ?? '—', textDirection: TextDirection.ltr)),
                   DataCell(_statusChip(x)),
+                  DataCell(_reply(x['last_issue'] as Map?), onTap: () => _register(x)),
                   DataCell(Text(x['planned_only'] == true ? '—' : faDigits(x['version_no']))),
-                  DataCell(Text(x['planned_at'] == null ? '' : jDate(_i(x['planned_at'])),
+                  DataCell(Text(x['planned_at'] == null ? '' : jDate(contractDay(x['planned_at'])),
                       style: TextStyle(color: x['late'] == true ? Colors.red : null))),
                   DataCell(Text(x['first_issued_at'] == null ? '' : jDate(_i(x['first_issued_at'])))),
                   DataCell(Text(x['last_issued_at'] == null ? '' : jDate(_i(x['last_issued_at'])))),
@@ -257,6 +276,23 @@ class _MdlTabState extends State<MdlTab> {
       _ => Colors.blueGrey,
     };
     return Text(docStatuses[s] ?? (s ?? '—'), style: TextStyle(color: c, fontWeight: FontWeight.w600));
+  }
+
+  Widget _reply(Map? i) {
+    if (i == null) return const Text('—');
+    final late = i['reply_overdue'] == true;
+    return Text(
+      i['review_code'] != null
+          ? '${i['review_code']} · ${issuePurposes[i['purpose']] ?? ''}'
+          : '${issuePurposes[i['purpose']] ?? ''}${late ? '\n${'مهلت پاسخ گذشته'.tr}' : i['waiting'] == true ? '\n${'در انتظار پاسخ'.tr}' : ''}',
+      style: TextStyle(color: late ? Colors.red : i['review_code'] == null ? null : reviewColor(i['review_effect'])),
+    );
+  }
+
+  Future<void> _register(Map<String, dynamic> x) async {
+    final edit = context.read<AppState>().canEditProject(widget.p.id);
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DocRegisterPage(projectId: widget.p.id, fileId: '${x['id']}', canEdit: edit)));
+    if (mounted) _reload();
   }
 
   Widget _lastEvent(Map<String, dynamic>? e, int now) {

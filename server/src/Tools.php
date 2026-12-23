@@ -1031,6 +1031,7 @@ final class Tools
                     'disabled' => self::s('boolean', 'Disable.'), 'access' => self::s('array', 'Projects.', ['items' => ['type' => 'object']]),
                     'project_id' => $pid, 'role' => self::s('string', 'viewer | reviewer | approver | none.'),
                     'disciplines' => self::s('array', 'Only these disciplines.', ['items' => ['type' => 'string']]),
+                    'sections' => self::s('array', 'Extra parts of the portal in project_id (or per item of access); omitted = unchanged.', ['items' => ['type' => 'string', 'enum' => array_keys(PortalContracts::SECTIONS)]]),
                     'invite' => self::s('boolean', 'E-mail a sign-in link.')]), 'read' => false,
                 'run' => fn (Actor $a, array $i) => PortalAdmin::saveUser($a, $i),
             ],
@@ -1066,6 +1067,7 @@ final class Tools
                     'to_party' => self::s('string', 'Recipient.'), 'subject' => self::s('string', 'Subject.'),
                     'purpose' => self::s('string', 'Purpose.', ['enum' => array_keys(Transmittals::PURPOSES)]),
                     'note' => self::s('string', 'Note.'), 'number' => self::s('string', 'Number (default TR-<code>-NNN).'),
+                    'reply_due' => self::s('string', 'Reply expected by.'),
                     'set_status' => self::s('boolean', 'Set document status from the purpose (default true).'),
                     'portal' => self::s('boolean', 'User only: also issue it on the client portal (e-mails the portal users).')],
                     ['project_id', 'file_ids']
@@ -1209,7 +1211,7 @@ final class Tools
         $defs['list_memories']['input']['properties'] = (object)$mp;
         $defs += Collaboration::tools();
         // 1.7: task-manager tools (server core) and scheduling tools (reminders, recurrence, templates, calendar)
-        foreach (['TaskMan\\TaskTools', 'TaskMan\\ScheduleTools', 'TaskMan\\ProposalHub', 'TaskMan\\MemoryGraphTools', 'TaskMan\\AiEngine', 'TaskMan\\WorkflowV2', 'TaskMan\\DocumentV2Tools', 'TaskMan\\DocRules', 'TaskMan\\ProjectReorganize', 'TaskMan\\DocIdentity', 'TaskMan\\Companies', 'TaskMan\\V22Tools', 'TaskMan\\DesignParadigm', 'TaskMan\\VoiceIntent', 'TaskMan\\WriteBack', 'TaskMan\\ServerUpdate'] as $extra) {
+        foreach (['TaskMan\\TaskTools', 'TaskMan\\ScheduleTools', 'TaskMan\\ProposalHub', 'TaskMan\\Contracts', 'TaskMan\\ContractPricing', 'TaskMan\\Finance', 'TaskMan\\DocRequests', 'TaskMan\\DocNumbers', 'TaskMan\\DocRevisions', 'TaskMan\\DocList', 'TaskMan\\MemoryGraphTools', 'TaskMan\\AiEngine', 'TaskMan\\WorkflowV2', 'TaskMan\\DocumentV2Tools', 'TaskMan\\DocRules', 'TaskMan\\ProjectReorganize', 'TaskMan\\DocIdentity', 'TaskMan\\Companies', 'TaskMan\\V22Tools', 'TaskMan\\DesignParadigm', 'TaskMan\\VoiceIntent', 'TaskMan\\WriteBack', 'TaskMan\\ServerUpdate'] as $extra) {
             if (class_exists($extra)) {
                 $defs += $extra::tools();
             }
@@ -1368,7 +1370,7 @@ final class Tools
     private static function projectOf(Actor $a, array $args): string|null|false
     {
         $pdo = Db::pdo();
-        foreach (['job_id' => 'agent_jobs','run_id' => 'agent_runs','transmittal_id' => 'transmittals','sheet_id' => 'portal_sheets'] as $key => $table) {
+        foreach (['job_id' => 'agent_jobs','run_id' => 'agent_runs','transmittal_id' => 'transmittals','sheet_id' => 'portal_sheets','statement_id' => 'contract_statements','invoice_id' => 'invoices','request_id' => 'doc_requests','receipt_id' => 'receipts','contract_id' => 'contracts'] as $key => $table) {
             if (!empty($args[$key])) {
                 $q = $pdo->prepare("SELECT project_id FROM `$table` WHERE id=? AND user_id=?");
                 $q->execute([$args[$key],$a->userId]);

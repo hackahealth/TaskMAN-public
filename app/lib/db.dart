@@ -357,6 +357,8 @@ class AppDb {
               [
                 'tasks',
                 'documents',
+                'contracts',
+                'finance',
                 'memories',
                 'contacts',
                 'reports',

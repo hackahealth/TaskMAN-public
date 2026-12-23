@@ -8,7 +8,7 @@ namespace TaskMan;
 final class Guide
 {
     /** 2.2: version of this server package (the APK version comes from public/downloads/version.json). */
-    public const SERVER_VERSION = '2.4.0+18';
+    public const SERVER_VERSION = '3.0.0+19';
 
     /** 2.1: what is running — so an AI can tell an old server (or a half-done upgrade) from the one the guide describes. */
     public static function server(): array
@@ -123,6 +123,8 @@ M. MEMORY (2.2), use it like your own: recall (query, project_id) before answeri
 15. Where files are kept: a project may keep its files on another server, a cloud drive or the user's own computer
    (get_project_storage). Reading a file then fetches it; an error saying the computer is off means the user must start
    the storage app on it, so tell the user instead of retrying. Only the user adds places or moves projects.
+
+16. Contracts: AIs only draft; people sign, change terms and confirm obligations.
 
 Smart workflows (the user may ask for any of these in plain words)
 - Triage inbox: for each inbox item, decide the project from its content (names, places, topics), compare with

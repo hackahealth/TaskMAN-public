@@ -273,6 +273,8 @@ assert d1["document"]["stage"]["key"] == "sent", d1["document"]["stage"]
 ok(*P("POST", f"documents/{f1}/sheets", {"decision": "A"}, CL))
 d1 = ok(*P("GET", f"documents/{f1}", tok=CL)); assert d1["document"]["stage"]["key"] == "approved", d1["document"]["stage"]
 assert ok(*T("get_document", {"file_id": f1}))["file"]["doc_status"] == "approved"
+reg = ok(*T("get_document_revisions", {"file_id": f1}))["issues"]
+assert [(x["revision"], x["review_code"], x["review_source"]) for x in reg] == [("01", "A", "portal"), ("00", "B", "portal")], reg
 hist = ok(*P("GET", f"projects/{p}/history", tok=CL))["events"]
 assert {"issue", "comments", "reply"} <= {e["type"] for e in hist}, hist
 ov = ok(*T("portal_overview", {"project_id": p}))

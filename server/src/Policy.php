@@ -7,7 +7,7 @@ namespace TaskMan;
 /** Live authorization, shared by REST, MCP, sync and browser. */
 final class Policy
 {
-    public const MODULES = ['projects', 'tasks', 'documents', 'memories', 'contacts', 'ai', 'search', 'reports', 'portal', 'settings'];
+    public const MODULES = ['projects', 'tasks', 'documents', 'contracts', 'finance', 'memories', 'contacts', 'ai', 'search', 'reports', 'portal', 'settings'];
     public static function permissions(Actor $a): array
     {
         if ($a->memberId === null) {
@@ -59,6 +59,8 @@ final class Policy
         return match (true) {
             in_array($name,['save_graph_relation','get_knowledge_graph','get_change_impact','get_mission_context'],true) => 'memories',
             str_contains($name,'proposal') => 'documents',
+            $name === 'get_contract_account' || (bool)preg_match('/statement|invoice|receipt|finance|customer_/', $name) => 'finance',
+            str_contains($name,'contract') && !str_contains($name,'task_contract') => 'contracts',
             $name === 'save_workflow_policy' => 'ai',
             in_array($name, ['list_work_runs','get_history','get_project_changes'], true) => 'reports',
             str_contains($name, 'memory') || in_array($name, ['remember', 'recall', 'forget', 'list_memories', 'memory_history', 'knowledge_links', 'consolidate_memories', 'reindex_memories']) => 'memories',
@@ -78,7 +80,7 @@ final class Policy
     }
     public static function projectSelector(Actor $a): bool
     {
-        return (bool)array_intersect(['projects','tasks','documents','memories','contacts','reports','portal'], self::permissions($a)['modules']);
+        return (bool)array_intersect(['projects','tasks','documents','contracts','finance','memories','contacts','reports','portal'], self::permissions($a)['modules']);
     }
 
     public static function tableModule(string $table): string

@@ -405,6 +405,9 @@ final class Insights
         $actuals = [];
         $disc = [];
         foreach ($mdl as $d) {
+            if ($d['doc_status'] === 'void') {
+                continue;
+            }
             $issued = $d['first_issued_at'] ?? null;
             if ($issued === null && in_array($d['doc_status'], ['issued', 'for_review', 'commented', 'approved'], true)) {
                 $issued = (int)$d['updated_at'];

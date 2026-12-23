@@ -15,6 +15,7 @@ import 'contacts_picker.dart';
 import 'files_tab.dart';
 import 'mdl_tab.dart';
 import 'profile_page.dart';
+import 'contracts_page.dart';
 import 'proposals_page.dart';
 import 'workflow_policy_page.dart';
 import 'projects_page.dart';
@@ -86,6 +87,9 @@ class _ProjectPageState extends State<ProjectPage> {
             if (state.canManageProject(p.id) && state.moduleAllowed('ai'))
               IconButton(icon: const Icon(Icons.policy_outlined), tooltip: 'مجوز پیش‌فرض هوش مصنوعی'.tr,
                 onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WorkflowPolicyPage(projectId: p.id)))),
+            if (state.moduleAllowed('contracts'))
+              IconButton(icon: const Icon(Icons.handshake_outlined), tooltip: 'قراردادها'.tr,
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ContractsPage(projectId: p.id, canEdit: state.canEditProject)))),
             if (state.moduleAllowed('documents'))
               PopupMenuButton<String>(
                 icon: const Icon(Icons.fact_check_outlined),

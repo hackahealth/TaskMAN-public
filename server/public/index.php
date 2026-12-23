@@ -196,7 +196,15 @@ try {
         case $path === '/api/storage/oauth':
             \TaskMan\Storages::oauthCallback();
 
-            // ---- transmittal sheet (printable) ----
+            // ---- transmittal sheet, progress statement and invoice (printable) ----
+            // no break
+        case $method === 'GET' && preg_match("#^/api/statements/$uuid\.html$#", $path, $m) === 1:
+            \TaskMan\FinancePrint::statement(Auth::actor(true), strtolower($m[1]));
+
+            // no break
+        case $method === 'GET' && preg_match("#^/api/invoices/$uuid\.html$#", $path, $m) === 1:
+            \TaskMan\FinancePrint::invoice(Auth::actor(true), strtolower($m[1]));
+
             // no break
         case $method === 'GET' && preg_match("#^/api/transmittals/$uuid\.html$#", $path, $m) === 1:
             \TaskMan\Transmittals::html(Auth::actor(true), strtolower($m[1]));

@@ -60,7 +60,7 @@ textarea{min-height:64px;resize:vertical}label{display:block;margin:10px 0 4px;c
 .proj{cursor:pointer;transition:border-color .15s}.proj:hover{border-color:var(--accent)}.proj img{max-height:36px;max-width:110px;float:left}
 table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--muted);font-weight:normal;font-size:12px;white-space:nowrap}tr.row{cursor:pointer}tr.row:hover td{background:var(--accent-soft)}
-.ltr{direction:ltr;unicode-bidi:embed;display:inline-block}
+.ltr{direction:ltr;unicode-bidi:embed;display:inline-block}td.ltr{display:table-cell;text-align:right}
 .chip{display:inline-block;border-radius:999px;padding:1px 10px;font-size:12px;white-space:nowrap;background:var(--line)}
 .s-planned,.s-written{background:var(--line);color:var(--muted)}.s-writing,.s-internal_review{background:var(--info-soft);color:var(--info)}
 .s-internal_approved,.s-sent{background:var(--accent-soft);color:var(--accent)}.s-commented,.s-revising,.s-reviewed{background:var(--warn-soft);color:var(--warn)}
@@ -181,17 +181,20 @@ function openProject(id) {
     S.project = r[0]; S.docs = r[1]; S.tab = S.tab || 'docs'; projectView();
   }).catch(function (e) { alert(e.message); homeView(); });
 }
+function has(x) { return (S.project.sections || []).indexOf(x) >= 0; }
 function projectView() {
   var p = S.project, c = p.counts;
+  if ((S.tab === 'ctr' && !has('contract') && !has('finance')) || (S.tab === 'req' && !has('requests'))) S.tab = 'docs';
   app.innerHTML = brandHead(p.brand) + '<div class="wrap"><div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><h2 style="font-size:18px;margin:8px 0">' +
     esc(p.name) + '</h2><span class="muted">' + esc([p.code, p.client].filter(Boolean).join(' · ')) + '</span><span class="sp"></span><span class="chip">' + esc(p.role_label) + '</span></div>' +
     '<div class="kpis"><div class="kpi"><b>' + c.documents + '</b><span class="muted small">مدرک</span></div><div class="kpi"><b>' + c.issued +
     '</b><span class="muted small">ارسال‌شده</span></div><div class="kpi"><b>' + c.awaiting_reply + '</b><span class="muted small">کامنت‌شیت در حال بررسی</span></div></div>' +
     '<div class="tabs"><button data-t="docs">فهرست مدارک (MDL)</button><button data-t="tr">ترنسمیتال‌ها</button><button data-t="sh">کامنت‌شیت‌ها</button>' +
-    '<button data-t="hist">سوابق (MDR)</button></div><div id="tab"></div></div>';
+    '<button data-t="hist">سوابق (MDR)</button>' + (has('contract') || has('finance') ? '<button data-t="ctr">قرارداد و مالی</button>' : '') +
+    (has('requests') ? '<button data-t="req">درخواست سند</button>' : '') + '</div><div id="tab"></div></div>';
   bindHead();
   app.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === S.tab); b.onclick = function () { S.tab = b.dataset.t; projectView(); }; });
-  ({ docs: docsTab, tr: trTab, sh: sheetsTab, hist: histTab })[S.tab]();
+  ({ docs: docsTab, tr: trTab, sh: sheetsTab, hist: histTab, ctr: ctrTab, req: reqTab })[S.tab]();
 }
 function docsTab() {
   var d = S.docs, lb = d.labels, t = $('#tab');
@@ -329,6 +332,75 @@ function histTab() {
       return '<tr><td>' + fa(e.date) + '</td><td><span class="ltr">' + esc(e.document.code || '') + '</span> <span class="muted small">' + esc(e.document.title || '') + '</span></td><td class="ltr">' +
         esc(e.revision || '—') + '</td><td>' + esc(e.text) + '</td></tr>'; }).join('') : '<tr><td colspan="4" class="muted">سابقه‌ای نیست.</td></tr>') + '</table></div>';
   });
+}
+// ---------------------------------------------------------------- contracts, money, document requests
+function num(v) { v = String(v == null ? '' : v); if (!v) return '—'; var neg = v[0] === '-', a = (neg ? v.slice(1) : v).split('.');
+  var s = (a[0].replace(/\B(?=(\d{3})+$)/g, ',') + (a[1] ? '.' + a[1] : '')).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; }); return neg ? '(' + s + ')' : s; }
+function plain(v) { return String(v).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[,٬،\s]/g, '').replace('٫', '.'); }
+function cur(c) { return { IRR: 'ریال', IRT: 'تومان' }[c] || c || ''; }
+function tbl(head, rows, empty) { return '<div class="card scroll" style="padding:0"><table><tr>' + head.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr>' +
+  (rows.length ? rows.join('') : '<tr><td colspan="' + head.length + '" class="muted">' + empty + '</td></tr>') + '</table></div>'; }
+function printPaper(kind, id) { var w = window.open('', '_blank'); api('POST', kind + '/' + id + '/link').then(function (r) { w.location.href = r.url; }).catch(function (e) { w.close(); alert(e.message); }); }
+function ctrTab() {
+  api('GET', 'projects/' + S.project.id + '/contracts').then(function (r) {
+    $('#tab').innerHTML = r.contracts.length ? r.contracts.map(function (c) {
+      var f = c.finance, h = '<div class="card"><b><span class="ltr">' + esc(c.number) + '</span> ' + esc(c.title) + '</b> <span class="chip">' + esc(c.status) + '</span>';
+      if (c.obligations) h += '<div class="muted small">' + 'امضا: ' + fa(c.signed) + ' · شروع: ' + fa(c.start) + ' · پایان: ' + fa(c.end) + '</div>' + (c.scope ? '<p style="white-space:pre-wrap">' + esc(c.scope) + '</p>' : '');
+      if (f) h += '<div class="kpis">' + [['مبلغ قرارداد', f.totals.amount], ['فاکتورشده', f.totals.invoiced], ['پرداخت‌شده', f.totals.received], ['ماندهٔ فاکتورها', f.totals.open_invoices], ['حسن انجام کار', f.totals.retention_held]]
+        .map(function (k) { return '<div class="kpi"><b style="font-size:15px">' + num(k[1]) + '</b><span class="muted small">' + k[0] + ' (' + esc(cur(f.currency)) + ')</span></div>'; }).join('') + '</div>';
+      h += '</div>';
+      if (f) h += '<h3 style="font-size:15px">صورت‌وضعیت‌ها</h3>' + tbl(['شماره', 'تاریخ', 'این دوره', 'خالص', 'وضعیت'], f.statements.map(function (s) {
+        return '<tr class="row" data-st="' + esc(s.id) + '"><td class="ltr">' + esc(s.number) + '</td><td>' + fa(s.date) + '</td><td>' + num(s.current) + '</td><td>' + num(s.net) + '</td><td><span class="chip ' +
+          (s.waiting ? 's-commented' : 's-sent') + '">' + esc(s.waiting && !r.can_approve ? 'در انتظار تأیید' : s.status) + '</span></td></tr>'; }), 'صورت‌وضعیتی ارسال نشده است.') +
+        '<h3 style="font-size:15px">فاکتورها</h3>' + tbl(['شماره', 'تاریخ', 'مهلت', 'قابل پرداخت', 'مانده', 'وضعیت', ''], f.invoices.map(function (i) {
+        return '<tr><td class="ltr">' + esc(i.number) + '</td><td>' + fa(i.date) + '</td><td>' + fa(i.due) + '</td><td>' + num(i.payable) + '</td><td>' + num(i.balance) + '</td><td><span class="chip ' + (i.overdue ? 's-rejected' : '') + '">' +
+          esc(i.status) + '</span></td><td><button class="btn" data-inv="' + esc(i.id) + '">چاپ / PDF</button></td></tr>'; }), 'فاکتوری صادر نشده است.') +
+        '<h3 style="font-size:15px">پرداخت‌ها</h3>' + tbl(['شماره', 'تاریخ', 'مبلغ', 'وضعیت'], f.receipts.map(function (x) {
+        return '<tr><td class="ltr">' + esc(x.number) + '</td><td>' + fa(x.date) + '</td><td>' + num(x.amount) + (x.advance ? ' <span class="muted small">پیش‌پرداخت</span>' : '') + '</td><td>' + esc(x.status) + '</td></tr>'; }), 'پرداختی ثبت نشده است.');
+      if (c.obligations) h += '<h3 style="font-size:15px">تعهدات</h3>' + tbl(['تعهد', 'بند', 'بر عهدهٔ', 'موعد', 'وضعیت'], c.obligations.map(function (o) {
+        return '<tr><td>' + esc(o.title) + '</td><td class="ltr">' + esc(o.clause || '') + '</td><td>' + esc(o.owner) + '</td><td>' + fa(o.due) + '</td><td><span class="chip ' + (o.done ? 's-approved' : o.overdue ? 's-rejected' : '') + '">' +
+          (o.done ? 'انجام شد' : o.overdue ? 'موعد گذشته' : 'باز') + '</span></td></tr>'; }), 'تعهدی ثبت نشده است.');
+      return h;
+    }).join('') : '<div class="card muted">قراردادی ثبت نشده است.</div>';
+    app.querySelectorAll('[data-st]').forEach(function (x) { x.onclick = function () { openStatement(x.dataset.st); }; });
+    app.querySelectorAll('[data-inv]').forEach(function (x) { x.onclick = function () { printPaper('invoices', x.dataset.inv); }; });
+  }).catch(function (e) { $('#tab').textContent = e.message; });
+}
+function openStatement(id) {
+  api('GET', 'statements/' + id).then(function (s) {
+    var t = s.totals, o = drawer('<h2>صورت‌وضعیت <span class="ltr">' + esc(s.number) + '</span></h2><div class="muted">دوره ' + fa(s.from) + ' تا ' + fa(s.to) + ' · ' + esc(s.status) + '</div>' +
+      (s.answer ? '<div class="reply">' + esc(s.answer.by) + ' — ' + fa(s.answer.date) + (s.answer.note ? ': ' + esc(s.answer.note) : '') + '</div>' : '') +
+      '<div style="margin:10px 0"><button class="btn" id="prn">چاپ / PDF</button></div>' + tbl(['شرح', 'ارزش', '٪ قبلی', '٪ تجمعی', 'این دوره'], s.lines.map(function (l) {
+        return '<tr><td>' + esc(l.title) + (l.doc_code ? '<br><span class="ltr muted small">' + esc(l.doc_code) + '</span>' : '') + '</td><td>' + num(l.value) + '</td><td>' + num(l.previous_pct) + '</td><td>' + num(l.pct) + '</td><td>' + num(l.current) + '</td></tr>';
+      }).concat(s.extras.map(function (x) { return '<tr><td colspan="4">' + esc(x.title) + '</td><td>' + num(x.amount) + '</td></tr>'; })), '') +
+      '<div class="card kv">' + [['کارکرد این دوره', t.current], ['مالیات ' + num(s.vat_pct) + '٪', t.vat], ['استهلاک پیش‌پرداخت', '-' + t.advance], ['حسن انجام کار ' + num(s.retention_pct) + '٪', '-' + t.retention],
+        [esc(s.other_label || 'سایر کسورات'), '-' + t.other], ['خالص قابل پرداخت (' + esc(cur(s.currency)) + ')', t.net]].filter(function (k) { return k[1] !== '-0'; })
+        .map(function (k) { return '<span class="muted">' + k[0] + '</span><span>' + num(k[1]) + '</span>'; }).join('') + '</div>' + (s.note ? '<div class="card">' + esc(s.note) + '</div>' : '') +
+      (s.can_answer ? '<div class="card"><label>توضیح (برای رد لازم است)</label><textarea id="an"></textarea><div class="err" id="ae"></div><button class="btn primary" id="ay">تأیید صورت‌وضعیت</button> <button class="btn" id="ax">رد</button></div>' : ''));
+    $('#prn', o).onclick = function () { printPaper('statements', id); };
+    function send(ok) { if (ok && !confirm('صورت‌وضعیت تأیید شود؟')) return; api('POST', 'statements/' + id + '/answer', { approve: ok, note: $('#an', o).value, version: s.version }).then(function () { o.remove(); ctrTab(); })
+      .catch(function (e) { $('#ae', o).textContent = e.message; }); }
+    if (s.can_answer) { $('#ay', o).onclick = function () { send(true); }; $('#ax', o).onclick = function () { send(false); }; }
+  }).catch(function (e) { alert(e.message); });
+}
+function reqTab() {
+  api('GET', 'projects/' + S.project.id + '/requests').then(show).catch(function (e) { $('#tab').textContent = e.message; });
+  function show(r) {
+    $('#tab').innerHTML = '<div class="card"><b>درخواست سند تازه</b><label>عنوان سند</label><input id="rt" maxlength="255"><label>توضیح</label><textarea id="rd"></textarea><label>تاریخ نیاز</label><input id="rn" type="date" style="width:auto">' +
+      '<div class="err" id="re"></div><button class="btn primary" id="rs">ثبت درخواست</button></div>' + r.requests.map(function (x) {
+      var acts = { offer: 'پیشنهاد ما', accept: 'پذیرش', decline: 'عدم پذیرش', counter: 'پیشنهاد متقابل', cancel: 'انصراف' }, open = ['open', 'offered', 'countered'].indexOf(x.state) >= 0;
+      return '<div class="card" data-rq="' + esc(x.id) + '" data-v="' + x.version + '"><b><span class="ltr">' + esc(x.number) + '</span> ' + esc(x.title) + '</b> <span class="chip ' + ({ offered: 's-commented', agreed: 's-approved', declined: 's-rejected' }[x.state] || '') + '">' +
+        esc(x.status) + '</span><div class="muted small">' + esc(x.by) + ' — ' + fa(x.date) + (x.needed ? ' · نیاز: ' + fa(x.needed) : '') + '</div>' + (x.description ? '<div style="white-space:pre-wrap">' + esc(x.description) + '</div>' : '') +
+        x.terms.map(function (t) { return '<div class="sheet"><b>' + acts[t.action] + '</b> <span class="muted small">' + (t.ours ? '' : esc(t.by) + ' · ') + fa(t.date) + '</span>' + (t.amount !== null ? '<div>' + num(t.amount) + ' ' + esc(cur(x.currency)) +
+          (t.days !== null ? ' · تحویل ' + num(t.days) + ' روز پس از توافق' : '') + '</div>' : '') + (t.note ? '<div>' + esc(t.note) + '</div>' : '') + '</div>'; }).join('') +
+        (x.state === 'offered' ? '<div class="filters"><input class="am" inputmode="decimal" placeholder="مبلغ متقابل"><input class="nt" placeholder="توضیح"></div><button class="btn primary" data-a="accept">پذیرش پیشنهاد</button> <button class="btn" data-a="counter">پیشنهاد متقابل</button> ' : '') +
+        (open ? '<button class="btn link" data-a="cancel">پس گرفتن درخواست</button>' : '') + '<div class="err"></div></div>'; }).join('');
+    $('#rs').onclick = function () { $('#rs').disabled = true; api('POST', 'projects/' + S.project.id + '/requests', { title: $('#rt').value, description: $('#rd').value, needed_at: $('#rn').value }).then(show)
+      .catch(function (e) { $('#re').textContent = e.message; $('#rs').disabled = false; }); };
+    app.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { var c = b.closest('[data-rq]'), a = b.dataset.a, am = $('.am', c), nt = $('.nt', c);
+      if (a !== 'counter' && !confirm(a === 'accept' ? 'پیشنهاد پذیرفته شود؟' : 'درخواست پس گرفته شود؟')) return;
+      api('POST', 'requests/' + c.dataset.rq + '/answer', { action: a, amount: am ? plain(am.value) : null, note: nt ? nt.value : null, version: +c.dataset.v }).then(show).catch(function (e) { c.querySelector(':scope > .err').textContent = e.message; }); }; });
+  }
 }
 function render() { if (!S.session) loginView(); else if (S.project) projectView(); else if (S.me) homeView(); else start(false); }
 

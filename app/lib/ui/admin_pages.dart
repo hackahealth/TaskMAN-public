@@ -188,6 +188,8 @@ class _UsersPageState extends State<UsersPage> {
       'projects': 'پروژه‌ها'.tr,
       'tasks': 'تسک‌ها و ورودی'.tr,
       'documents': 'فایل‌ها و اسناد'.tr,
+      'contracts': 'قراردادها'.tr,
+      'finance': 'مالی'.tr,
       'memories': 'حافظه'.tr,
       'contacts': 'مخاطبان'.tr,
       'ai': 'هوش مصنوعی'.tr,
